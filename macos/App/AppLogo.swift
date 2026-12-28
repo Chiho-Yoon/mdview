@@ -16,26 +16,15 @@ struct AppLogo: View {
     }
 
     static func installDockIcon() {
-        guard artwork != nil else { return }
+        guard let icon = NSImage(contentsOf: Backend.resources.appendingPathComponent("RunningIcon.png")),
+              icon.isValid else { return }
+        NSApp.applicationIconImage = icon
         let tile = NSApp.dockTile
-        let view = DockLogo(frame: NSRect(origin: .zero, size: tile.size))
+        let view = NSImageView(frame: NSRect(origin: .zero, size: tile.size))
         view.autoresizingMask = [.width, .height]
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.image = icon
         tile.contentView = view
         tile.display()
-    }
-}
-
-final class DockLogo: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        guard let artwork = AppLogo.artwork else { return }
-        NSColor.clear.setFill()
-        bounds.fill(using: .copy)
-        let side = min(bounds.width, bounds.height)
-        // Align the bottom of the page with nearby icons. Leave a little extra
-        // room above the purple background for the hair and the antenna.
-        let image = NSRect(x: bounds.midX - 0.41 * side, y: bounds.midY - 0.40 * side,
-                           width: 0.82 * side, height: 0.82 * side)
-        NSGraphicsContext.current?.imageInterpolation = .high
-        artwork.draw(in: image, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 }

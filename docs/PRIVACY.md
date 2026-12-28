@@ -2,6 +2,8 @@
 
 MDView has no account service, analytics collector or cloud sync service. The native app starts a Python service on IPv4 loopback at a randomly allocated port for each open workspace. A private process pipe carries the startup secret and notification payloads. Each workspace has a separate in-memory WebKit data store. The server checks the host, session cookie and registered folder identity. Write requests also require a page token. Git, installation, login and research creation run through a separate native control interface.
 
+When MDView Public is pinned and closed, the Dock can load its bundled tile plug-in. This plug-in reads only its own image resource. It does not start the app, open a workspace or contact any service.
+
 ## On this Mac
 
 MDView stores app state under `~/Library/Application Support/MDView/`.

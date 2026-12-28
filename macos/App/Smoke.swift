@@ -472,34 +472,70 @@ extension Viewer {
         throw Failure("The layout review window did not open.")
     }
 
-    // Exercise the installed Dock view without capturing the user's desktop.
+    // Load only our own bundled plug-in, without modifying the user's pinned apps.
     private func checkAppIcon() throws {
-        guard AppLogo.artwork?.isValid == true, let tile = NSApp.dockTile.contentView as? DockLogo,
-              !tile.bounds.isEmpty, let name = Bundle.main.object(forInfoDictionaryKey:"CFBundleIconFile") as? String,
-              NSImage(contentsOf:Backend.resources.appendingPathComponent(name))?.isValid == true,
-              let preview = NSBitmapImageRep(bitmapDataPlanes:nil, pixelsWide:512, pixelsHigh:512,
-                bitsPerSample:8, samplesPerPixel:4, hasAlpha:true, isPlanar:false, colorSpaceName:.deviceRGB,
-                bytesPerRow:0, bitsPerPixel:0), let context = NSGraphicsContext(bitmapImageRep:preview)
-        else { throw Failure("The app artwork or Dock view is missing.") }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        context.cgContext.scaleBy(x:512/tile.bounds.width, y:512/tile.bounds.height)
-        tile.draw(tile.bounds)
-        NSGraphicsContext.restoreGraphicsState()
-        if CommandLine.arguments.contains("--render-previews") {
-            try preview.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent("dock.png"))
+        let app = Bundle.main
+        let dock = NSApp.dockTile
+        guard AppLogo.artwork?.isValid == true, let running = dock.contentView as? NSImageView,
+              let finder = app.object(forInfoDictionaryKey:"CFBundleIconFile") as? String,
+              NSImage(contentsOf:Backend.resources.appendingPathComponent(finder))?.isValid == true,
+              let name = app.object(forInfoDictionaryKey:"NSDockTilePlugIn") as? String,
+              name == "MDView.docktileplugin",
+              let url = app.builtInPlugInsURL?.appendingPathComponent(name),
+              let plugin = Bundle(url:url), plugin.bundleIdentifier == "org.mdview.workspace.docktile",
+              let resource = plugin.url(forResource:"RunningIcon",withExtension:"png"),
+              try Data(contentsOf:resource) == Data(contentsOf:Backend.resources.appendingPathComponent("RunningIcon.png")),
+              let principal = plugin.principalClass as? NSObject.Type,
+              let instance = principal.init() as? NSDockTilePlugIn
+        else { throw Failure("The Finder icon, running icon or Dock plug-in is missing.") }
+
+        func render(_ view:NSImageView) throws -> NSBitmapImageRep {
+            guard view.image?.isValid == true, !view.bounds.isEmpty,
+                  view.imageScaling == .scaleProportionallyUpOrDown,
+                  let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:512,pixelsHigh:512,
+                      bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,
+                      bytesPerRow:0,bitsPerPixel:0)
+            else { throw Failure("Invalid Dock image view.") }
+            // NSImageView may draw in its subviews or layer. Capture the composed view.
+            view.layoutSubtreeIfNeeded()
+            bitmap.size = view.bounds.size
+            view.cacheDisplay(in:view.bounds,to:bitmap)
+            return bitmap
         }
-        // A horizontal line through the curl and antenna must have a clear gap
-        // between them. The blue document must be visible above a clear margin.
+        let preview = try render(running)
+        defer {
+            instance.setDockTile(nil)
+            dock.contentView = running
+            dock.display()
+        }
+        instance.setDockTile(dock)
+        guard let pinned = dock.contentView as? NSImageView, pinned !== running,
+              let data = preview.representation(using:.png,properties:[:]),
+              try render(pinned).representation(using:.png,properties:[:]) == data
+        else { throw Failure("The plug-in and app rendered different Dock tiles.") }
+        if CommandLine.arguments.contains("--render-previews") {
+            try data.write(to:output.appendingPathComponent("dock.png"))
+            let icon = NSWorkspace.shared.icon(forFile:app.bundlePath)
+            guard let finderBitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:512,pixelsHigh:512,
+                  bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,
+                  bytesPerRow:0,bitsPerPixel:0), let context = NSGraphicsContext(bitmapImageRep:finderBitmap)
+            else { throw Failure("Missing Finder icon preview.") }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            icon.draw(in:NSRect(x:0,y:0,width:512,height:512),from:.zero,operation:.copy,fraction:1)
+            NSGraphicsContext.restoreGraphicsState()
+            try finderBitmap.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent("finder.png"))
+        }
+        // Above the purple body, both protrusions should have clear space between them.
         func alpha(_ x:Int, _ y:Int) -> CGFloat {
             preview.colorAt(x:x, y:y)?.alphaComponent ?? -1
         }
-        guard alpha(126,54) > 0.9, alpha(420,54) > 0.9, (0...0.08).contains(alpha(256,54)),
+        guard alpha(126,36) > 0.9, alpha(420,36) > 0.9, (0...0.08).contains(alpha(256,36)),
               alpha(256,451) > 0.9, (0...0.08).contains(alpha(256,474)),
-              (0...0.08).contains(alpha(420,32)) else {
+              (0...0.08).contains(alpha(420,12)) else {
             throw Failure("Check the Dock icon's curl, antenna, page edge and transparent margins.")
         }
-        print("PASS: transparent Dock tile, curl, antenna, page and Finder resource")
+        print("PASS: Finder resource, matching running and plug-in Dock tiles, curl, antenna and page")
     }
 
     // Render this test process's SwiftUI views offscreen. Never capture the desktop.

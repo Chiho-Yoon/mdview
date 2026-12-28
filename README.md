@@ -10,6 +10,10 @@ Read and edit documents beside an AI conversation in a folder you choose. MDView
 
 This build targets Apple silicon (arm64) on macOS 14 or later. Open a verified disk image and drag **MDView Public** to Applications. Development builds use a local ad hoc signature. They are for local testing, and macOS may block downloaded copies. Distribute only a Developer ID signed, notarized release.
 
+### Finder and Dock
+
+Finder uses a full-bleed app icon. The Dock uses a separate transparent image so the hair and antenna extend past the background. With **Options → Keep in Dock**, the bundled Dock plug-in can draw the same image after you quit. If you still see an older icon, remove only the old MDView Public shortcut from the Dock, launch the new copy and pin it again.
+
 ### First launch
 
 1. Choose **English** or **한국어**. Change the language later in **Settings → General**. Save your edits and reopen existing workspace windows to refresh all web controls. Existing files, messages and saved custom templates keep their original text.

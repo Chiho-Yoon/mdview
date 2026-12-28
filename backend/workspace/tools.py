@@ -95,7 +95,7 @@ def codex_account(binary):
         def send(**frame):
             proc.stdin.write((json.dumps(frame) + "\n").encode())
         try:
-            send(id=1, method="initialize", params={"clientInfo":{"name":"mdview","version":"0.4.0"}})
+            send(id=1, method="initialize", params={"clientInfo":{"name":"mdview","version":"0.4.1"}})
             deadline = time.monotonic() + 8
             while time.monotonic() < deadline:
                 if not select.select([proc.stdout], [], [], max(0,deadline-time.monotonic()))[0]:

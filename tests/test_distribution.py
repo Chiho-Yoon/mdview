@@ -3,6 +3,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import plistlib
 import struct
 import sys
 import tarfile
@@ -94,6 +95,9 @@ class DistributionTests(unittest.TestCase):
             files.mkdir()
             build.app_icon(folder, files)
             self.assertEqual((files / "MDView.png").read_bytes(), (audit.ROOT / audit.ARTWORK).read_bytes())
+            dock = (files / "RunningIcon.png").read_bytes()
+            self.assertEqual(struct.unpack(">IIBB", dock[16:26]), (1024, 1024, 8, 6))
+            self.assertNotEqual(dock, (files / "MDView.png").read_bytes())
             unpacked = folder / "Check.iconset"
             build.run("iconutil", "-c", "iconset", files / "MDView.icns", "-o", unpacked)
             expected = {f"icon_{points}x{points}{suffix}.png": points * scale
@@ -104,6 +108,24 @@ class DistributionTests(unittest.TestCase):
                     header = (unpacked / filename).read_bytes()[:26]
                     self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
                     self.assertEqual(struct.unpack(">IIBB", header[16:26]), (size, size, 8, 6))  # RGBA
+
+    @unittest.skipUnless(sys.platform == "darwin", "Builds a native Dock tile plug-in")
+    def test_pinned_icon_plugin_is_self_contained(self):
+        with tempfile.TemporaryDirectory() as temp:
+            contents = Path(temp).resolve() / "Contents"
+            files = contents / "Resources"
+            files.mkdir(parents=True)
+            icon = (audit.ROOT / audit.ARTWORK).read_bytes()
+            (files / "RunningIcon.png").write_bytes(icon)
+            build.dock_plugin(contents, "arm64", "-")
+            plugin = contents / "PlugIns" / build.DOCK_PLUGIN
+            metadata = plistlib.loads((plugin / "Contents/Info.plist").read_bytes())
+            self.assertEqual(metadata["CFBundleIdentifier"], build.BUNDLE_ID + ".docktile")
+            self.assertEqual(metadata["NSPrincipalClass"], "MDViewPublicDockTile")
+            self.assertEqual(metadata["CFBundlePackageType"], "BNDL")
+            self.assertTrue((plugin / "Contents/MacOS" / metadata["CFBundleExecutable"]).is_file())
+            self.assertEqual((plugin / "Contents/Resources/RunningIcon.png").read_bytes(), icon)
+            build.run("codesign", "--verify", "--strict", plugin)
 
     def test_generated_sound(self):
         with tempfile.TemporaryDirectory() as temp:

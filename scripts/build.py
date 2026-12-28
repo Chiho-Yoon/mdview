@@ -25,8 +25,10 @@ ARCHIVES = {
     "arm64": ("aarch64", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
     "x86_64": ("x86_64", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995")
 }
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 NAME = "MDView Public"
+BUNDLE_ID = "org.mdview.workspace"
+DOCK_PLUGIN = "MDView.docktileplugin"
 
 # The Claude preview asset stays outside source and release builds.
 PREVIEW_MARKS = {
@@ -127,8 +129,25 @@ def app_icon(tmp, files):
     icon = tmp / "MDView.iconset"
     icon.mkdir()
     run("xcrun", "swift", "-module-cache-path", BUILD / "ClangCache",
-        ROOT / "macos/Resources/Icon.swift", artwork, icon)
+        ROOT / "macos/Resources/Icon.swift", artwork, icon, files / "RunningIcon.png")
     run("iconutil", "-c", "icns", icon, "-o", files / "MDView.icns")
+
+
+def dock_plugin(contents, arch, identity):
+    plugin = contents / "PlugIns" / DOCK_PLUGIN
+    name = "MDViewPublicDockTile"
+    binary = plugin / "Contents/MacOS" / name
+    binary.parent.mkdir(parents=True)
+    resources = plugin / "Contents/Resources"
+    resources.mkdir()
+    shutil.copyfile(contents / "Resources/RunningIcon.png", resources / "RunningIcon.png")
+    info = dict(CFBundleExecutable=name, CFBundleIdentifier=BUNDLE_ID + ".docktile",
+                CFBundlePackageType="BNDL", CFBundleVersion="1",
+                CFBundleShortVersionString=VERSION, NSPrincipalClass=name)
+    (plugin / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+    run("xcrun", "clang", "-target", arch + "-apple-macos14.0", "-fobjc-arc", "-bundle",
+        "-framework", "AppKit", ROOT / "macos/Resources/DockTile.m", "-o", binary)
+    sign(plugin, identity)
 
 
 def bundle(tmp, arch, identity, *, include_preview_marks=False):
@@ -144,9 +163,11 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     run("xcrun","swiftc","-swift-version","6","-target",arch+"-apple-macos14.0","-module-cache-path",
         os.environ["CLANG_MODULE_CACHE_PATH"],"-O","-file-prefix-map",str(ROOT)+"=.","-o",binary,*code)
     app_icon(tmp, files)
+    dock_plugin(contents, arch, identity)
     notification_sound(files/"Bubble.wav")
     info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable="MDView",CFBundleIconFile="MDView.icns",
-                CFBundleIdentifier="org.mdview.workspace",CFBundlePackageType="APPL",CFBundleVersion="40",
+                CFBundleIdentifier=BUNDLE_ID,CFBundlePackageType="APPL",CFBundleVersion="41",
+                NSDockTilePlugIn=DOCK_PLUGIN,
                 CFBundleShortVersionString=VERSION,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True,
                 CFBundleDevelopmentRegion="en",CFBundleLocalizations=["en","ko"],
                 NSDocumentsFolderUsageDescription="Read and edit files in the workspace you selected.",

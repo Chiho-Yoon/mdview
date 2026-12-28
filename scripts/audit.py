@@ -21,6 +21,7 @@ RESOURCES = (
 )
 SOURCE = RESOURCES + (
     re.escape(ARTWORK),
+    r"macos/Resources/DockTile\.m",
     r"macos/(?:App|Windows|Settings|Resources)/[A-Za-z]+\.swift",
     r"scripts/(?:[a-z_]+\.py|vendor\.sha256)",
     r"tests/test_[a-z_]+\.py",
