@@ -1,0 +1,13 @@
+.build/
+dist/
+*.app/
+*.dmg
+.DS_Store
+__pycache__/
+.pytest_cache/
+*.pyc
+.env*
+*.key
+*.p12
+*.pem
+.mdview/

@@ -1,0 +1,455 @@
+import AppKit
+import SwiftUI
+import UserNotifications
+import WebKit
+
+@MainActor
+final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
+    let model = Model.shared
+    var windows = [NSWindow]()
+    var panels = [String: NSWindow]()
+    var servers = [String: WorkspaceServer]()
+    var contexts = [NSWindow: WorkspaceServer]()
+    var defaultEditors = Set<NSWindow>()
+    weak var lastActive: NSWindow?
+    var checkingClose = false
+    var quitting = false
+    let testing = Backend.smoke
+    var smokeWindows: [WKWebView] = []
+    var mostRecent: Workspace?
+    static let chatCategory = UNNotificationCategory(identifier:"mdview.chat", actions:[
+        UNNotificationAction(identifier:"mdview.current", title:"Open in Current Window", options:[.foreground]),
+        UNNotificationAction(identifier:"mdview.new", title:"Open in New Window", options:[.foreground])
+    ], intentIdentifiers:[], options:[])
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        model.app = self
+        UserDefaults.standard.register(defaults:["theme":"System","font":"System","fontSize":16,"sound":true,"alerts":true])
+        makeMenu()
+        if !testing {
+            NSApp.activate(ignoringOtherApps:true)
+            let center = UNUserNotificationCenter.current()
+            center.delegate = self
+            center.setNotificationCategories([Self.chatCategory])
+            appearance()
+        }
+        model.run {
+            try await self.model.refresh()
+            if self.testing {
+                try await self.smoke()
+                NSApp.terminate(nil)
+            } else if UserDefaults.standard.bool(forKey:"reopenLast"), let last = self.model.visible.first,
+                      FileManager.default.fileExists(atPath:last.root) {
+                self.model.open(path:last.root)
+            } else { self.welcome(nil) }
+        }
+    }
+
+    var current: Workspace? {
+        guard let window = NSApp.keyWindow.flatMap({ contexts[$0] != nil ? $0 : nil }) ?? lastActive ?? windows.last,
+              let server = contexts[window] else { return nil }
+        return model.latest(server.space)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if let w = notification.object as? NSWindow, contexts[w] != nil { lastActive = w }
+    }
+
+    func open(_ space: Workspace, doc: String = "/", chat: String? = nil, setup: Bool = false, editDefault: Bool = false) {
+        do {
+            if let previous = servers[space.id], previous.space.root != space.root {
+                if contexts.values.contains(where: { $0 === previous }) {
+                    throw Failure("Close windows at the old location, then reopen this workspace.")
+                }
+                previous.stop()
+                servers.removeValue(forKey: space.id)
+            }
+            if servers[space.id] == nil {
+                let server = WorkspaceServer(space:space,app:self)
+                try server.start()
+                servers[space.id] = server
+            }
+            guard let server = servers[space.id] else { return }
+            mostRecent = space
+            let view = makeWindow(server, setup:setup)
+            if editDefault, let window = view.window { defaultEditors.insert(window) }
+            server.load(view,doc:doc,chat:chat)
+            if testing { smokeWindows.append(view) }
+            panels["welcome"]?.close()
+            if !testing && (model.providerEnabled("codex") || model.providerEnabled("claude")) {
+                requestNotifications()
+            }
+        } catch { model.report(error) }
+    }
+
+    func makeWindow(_ server: WorkspaceServer, setup: Bool = false) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = server.store
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        ImageMenu.install(in: config)
+        let view = ViewerWebView(frame: .zero, configuration: config)
+        view.uiDelegate = self
+        view.navigationDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
+        let rect = NSRect(x:0,y:0,width:min(1480,screen.width * 0.94),height:min(980,screen.height * 0.9))
+        let window = NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+        window.title = server.space.title + " — MDView"
+        window.contentMinSize = NSSize(width:700,height:400)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = view
+        let accessory = NSTitlebarAccessoryViewController()
+        let bar = NSHostingView(rootView: WorkspaceBar(space:server.space, setup:setup, model:model))
+        bar.frame = NSRect(x:0,y:0,width:setup ? 465 : 356,height:26)
+        accessory.view = bar
+        accessory.layoutAttribute = .right
+        window.addTitlebarAccessoryViewController(accessory)
+        window.center()
+        if let previous = windows.last {
+            window.cascadeTopLeft(from:NSPoint(x:previous.frame.minX+20,y:previous.frame.maxY-20))
+        } else if !testing { window.setFrameAutosaveName("MainWorkspace") }
+        windows.append(window)
+        contexts[window] = server
+        if !testing { window.makeKeyAndOrderFront(nil) }
+        return view
+    }
+
+    func serverFailed(_ server: WorkspaceServer, _ message: String) {
+        server.stop()
+        if servers[server.space.id] === server { servers.removeValue(forKey:server.space.id) }
+        if !quitting { fail(message) }
+    }
+
+    func refreshConnections() {
+        if !testing && (model.providerEnabled("codex") || model.providerEnabled("claude")) {
+            requestNotifications()
+        }
+        // Never reload a document editor or an active conversation when settings change.
+        for window in windows {
+            (window.contentView as? WKWebView)?.evaluateJavaScript("""
+                (() => {
+                  const f=document.getElementById('chat-frame');
+                  const input=f?.contentDocument?.getElementById('chat-input');
+                  if (f?.contentWindow.location.pathname === '/__mdview/chats' || (input?.disabled && !input.value))
+                    f.contentWindow.location.reload();
+                })();
+                """)
+        }
+    }
+
+    func appearance() {
+        let prefs = UserDefaults.standard
+        let theme = prefs.string(forKey:"theme")
+        NSApp.appearance = theme == "Dark" ? NSAppearance(named:.darkAqua) : theme == "Light" ? NSAppearance(named:.aqua) : nil
+        let size = min(24,max(12,prefs.integer(forKey:"fontSize")))
+        let font = ["System":"-apple-system","Serif":"Georgia","Monospaced":"Menlo"][prefs.string(forKey:"font") ?? ""] ?? "-apple-system"
+        let code = """
+        (() => {
+            const apply = d => {
+                if (!d?.body) return;
+                d.body.style.fontSize='\(size)px';
+                d.body.style.fontFamily='\(font)';
+            };
+            apply(document);
+            for (const frame of document.querySelectorAll('#doc-frame,#chat-frame')) {
+                if (frame.mdviewAppearance) frame.removeEventListener('load',frame.mdviewAppearance);
+                frame.mdviewAppearance = () => apply(frame.contentDocument);
+                frame.addEventListener('load',frame.mdviewAppearance);
+                frame.mdviewAppearance();
+            }
+        })()
+        """
+        for window in windows {
+            guard let view = window.contentView as? WKWebView else { continue }
+            view.evaluateJavaScript(code)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if !testing { appearance() }
+    }
+
+    func panel<V: View>(_ key: String, title: String, width: CGFloat, height: CGFloat, replace: Bool = false,
+                       @ViewBuilder content: () -> V) {
+        if let old = panels[key] {
+            if !replace { old.makeKeyAndOrderFront(nil); return }
+            old.close()
+        }
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:min(width,screen.width*0.95),height:min(height,screen.height*0.88)),
+                              styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+        window.title = title
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = NSHostingView(rootView:content().frame(maxWidth:.infinity,maxHeight:.infinity))
+        window.contentMinSize = NSSize(width:min(width,640),height:min(height,420))
+        window.center()
+        panels[key] = window
+        if !testing { window.makeKeyAndOrderFront(nil) }
+    }
+
+    @objc func welcome(_ sender: Any?) {
+        panel("welcome", title:"MDView",width:720,height:460) { Welcome(model:model) }
+    }
+    @objc func openFolder(_ sender: Any?) {
+        if let folder = model.chooseFolder() { model.open(path:folder) }
+    }
+    @objc func newDocument(_ sender: Any?) {
+        guard let current else { welcome(nil); return }
+        createDocument(current,view:lastActive?.contentView as? WKWebView)
+    }
+    func createDocument(_ space: Workspace, view:WKWebView?) {
+        model.run {
+            let root = URL(fileURLWithPath:space.root,isDirectory:true)
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "Untitled.md"
+            panel.prompt = "Create"
+            panel.message = "Choose a new file in " + space.title + ". Existing files are never replaced."
+            panel.canCreateDirectories = false
+            panel.directoryURL = root
+            if let path = try? await view?.evaluateJavaScript("document.getElementById('doc-frame')?.contentWindow.location.pathname") as? String,
+               let decoded = path.removingPercentEncoding, !decoded.hasPrefix("/__mdview/") {
+                let item = root.appendingPathComponent(String(decoded.drop(while:{$0=="/"})))
+                panel.directoryURL = decoded.hasSuffix("/") ? item : item.deletingLastPathComponent()
+            }
+            guard panel.runModal() == .OK, let selection = panel.url else { return }
+            let target = selection.pathExtension.isEmpty ? selection.appendingPathExtension("md") : selection
+            let result = try await Backend.call("document",["id":space.id,"path":target.path])
+            guard let url = result["url"] as? String else { throw Failure("Could not create the document.") }
+            self.refreshFiles(space)
+            self.open(self.model.latest(space),doc:url)
+        }
+    }
+    @objc func newWorkspace(_ sender: Any?) { createWorkspace(clone:false) }
+    @objc func cloneFolder(_ sender: Any?) { createWorkspace(clone:true) }
+    func createWorkspace(clone: Bool) {
+        panel("create",title:clone ? "Clone Repository" : "New Workspace",width:640,height:clone ? 400 : 585,replace:true) {
+            NewWorkspace(model:model,clone:clone)
+        }
+    }
+    @objc func settings(_ sender: Any?) { showSettings(section:"General") }
+    func showSettings(section: String) {
+        model.run { try await self.model.refresh() }
+        panel("settings", title:"Settings",width:840,height:590,replace:true) {
+            SettingsView(model:model,selection:section)
+        }
+    }
+    @objc func projects(_ sender: Any?) { if let current { showProjects(current) } else { welcome(nil) } }
+    @objc func sourceControl(_ sender: Any?) { if let current { showGit(current) } else { welcome(nil) } }
+    func showProjects(_ space: Workspace) {
+        panel("projects"+space.id, title:"Projects — " + space.title,width:750,height:540,replace:true) {
+            ProjectsView(model:model,space:space)
+        }
+    }
+    func showGit(_ space: Workspace) {
+        panel("git"+space.id,title:"Source Control — " + space.title,width:920,height:640) {
+            SourceControl(model:model,space:space)
+        }
+    }
+    func showLayout(_ space: Workspace?, draft: String, useDefault: Bool) {
+        panel("layout",title:space.map {"Research Setup — " + $0.title} ?? "Default Research Structure",width:820,height:650,replace:true) {
+            LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault)
+        }
+    }
+
+    func reviewSuggestion(_ space: Workspace) {
+        guard let window = lastActive, contexts[window]?.space.id == space.id,
+              let view = window.contentView as? WKWebView else { return }
+        model.run {
+            let source = try await view.evaluateJavaScript("""
+               (()=>{ const d=document.getElementById('chat-frame')?.contentDocument;
+                 const blocks=Array.from(d?.querySelectorAll('#chat-log .msg:not(.user) pre code') || []).reverse();
+                 for(const block of blocks){try{const x=JSON.parse(block.textContent);if(x.projects && x.folders) return JSON.stringify(x);}catch{}}
+                 return '';
+               })()
+            """) as? String ?? ""
+            guard let raw = source.data(using:.utf8), let object = try? JSONSerialization.jsonObject(with:raw) as? JSON else {
+                throw Failure("Ask the assistant for a fenced JSON structure first, or paste it in Settings → Research.")
+            }
+            let defaultsOnly = self.defaultEditors.contains(window)
+            self.showLayout(defaultsOnly ? nil : space,draft:Backend.formatted(object),useDefault:defaultsOnly)
+        }
+    }
+
+    @objc func reviewCurrent(_ sender: Any?) {
+        if let current { reviewSuggestion(current) }
+    }
+
+    @objc func newViewer(_ sender: Any?) { if let current { open(current) } else { welcome(nil) } }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if windows.isEmpty && panels.isEmpty {
+            if let mostRecent, servers[mostRecent.id] != nil { open(model.latest(mostRecent)) }
+            else { welcome(nil) }
+        }
+        return true
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, let window = webView.window, let server = contexts[window] else {
+            return decisionHandler(.cancel)
+        }
+        if url.absoluteString == "about:blank" { return decisionHandler(.allow) }
+        if url.scheme == "http", url.host == "127.0.0.1", url.port == server.origin?.port {
+            if action.targetFrame == nil {
+                makeWindow(server).load(action.request)
+                return decisionHandler(.cancel)
+            }
+            return decisionHandler(.allow)
+        }
+        if action.navigationType == .linkActivated {
+            if url.absoluteString == "mdview://assistants" { showSettings(section:"AI Assistants") }
+            else if url.absoluteString == "mdview://trust" {
+                model.run { _ = try await self.model.setTrust(server.space,enabled:true) }
+            }
+            else if url.absoluteString == "mdview://document" { createDocument(server.space,view:webView) }
+            else if ["https","http","mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+        }
+        decisionHandler(.cancel)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        panels = panels.filter { $0.value !== window }
+        contexts.removeValue(forKey:window)
+        defaultEditors.remove(window)
+        windows.removeAll { $0 === window }
+        if lastActive === window { lastActive = windows.last }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationWillTerminate(_ notification: Notification) {
+        quitting = true
+        servers.values.forEach { $0.stop() }
+    }
+
+    func fail(_ message: String) {
+        if testing {
+            FileHandle.standardError.write(Data((message + "\n").utf8))
+            servers.values.forEach { $0.stop() }
+            exit(1)
+        }
+        model.report(Failure(message))
+        if windows.isEmpty { welcome(nil) }
+    }
+    private func makeMenu() {
+        let bar = NSMenu()
+        func menu(_ title: String, _ items: [(String, String, String)]) {
+            let sub = NSMenu(title: title)
+            bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = sub
+            for (name, action, key) in items {
+                let item = sub.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+                if item.action == #selector(NSApplication.terminate(_:)) {
+                    item.keyEquivalentModifierMask = [.command, .option]
+                }
+            }
+        }
+        menu("MDView", [("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide MDView", "hide:", "h"), ("Quit MDView", "terminate:", "q")])
+        menu("File", [("Welcome", "welcome:", ""), ("Open Folder…", "openFolder:", "o"),
+                      ("New Document…", "newDocument:", "N"),
+                      ("New Workspace…", "newWorkspace:", ""), ("Clone Repository…", "cloneFolder:", ""),
+                      ("Source Control…", "sourceControl:", ""), ("Projects…", "projects:", ""), ("Review Research Structure in Chat…", "reviewCurrent:", ""), ("New Window", "newViewer:", "n"), ("Close", "performClose:", "w")])
+        menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
+                      ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
+                      ("Select All", "selectAll:", "a")])
+        menu("Window", [("Minimize", "performMiniaturize:", "m"), ("Zoom", "performZoom:", "")])
+        NSApp.mainMenu = bar
+        NSApp.windowsMenu = bar.items.last?.submenu
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        if (error as NSError).code == NSURLErrorCancelled { return }
+        if testing { return fail(error.localizedDescription) }
+        NSAlert(error: error).runModal()
+    }
+
+    // AppKit close and quit can bypass the page's browser beforeunload dialog.
+    private func canDiscard(_ targets: [NSWindow]) async -> Bool {
+        let check = """
+            (() => {
+                const pages = [document, ...Array.from(document.querySelectorAll(
+                    '#doc-frame, #chat-frame'), frame => frame.contentDocument)];
+                return pages.some(page => {
+                    const editor = page?.getElementById('editor');
+                    return (editor && editor.value !== editor.defaultValue)
+                        || !!page?.getElementById('chat-input')?.value
+                        || !!page?.querySelector('#chat-attach > *');
+                });
+            })()
+            """
+        for window in targets {
+            guard let view = window.contentView as? WKWebView, view.url != nil else { continue }
+            let dirty = try? await view.evaluateJavaScript(check) as? Bool
+            if dirty == false { continue }
+            window.makeKeyAndOrderFront(nil)
+            let alert = NSAlert()
+            alert.messageText = dirty == nil ? "Cannot check unsaved work." : "You have an unsaved document or draft."
+            alert.informativeText = "Closing will discard unsaved changes."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Discard and Close")
+            if alert.runModal() != .alertSecondButtonReturn { return false }
+        }
+        return true
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard contexts[sender] != nil else { return true }
+        guard !checkingClose else { return false }
+        checkingClose = true
+        Task {
+            let allowed = await canDiscard([sender])
+            checkingClose = false
+            if allowed { sender.close() }
+        }
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if testing || quitting || windows.isEmpty { return .terminateNow }
+        guard !checkingClose else { return .terminateCancel }
+        checkingClose = true
+        Task {
+            let allowed = await canDiscard(windows)
+            checkingClose = false
+            sender.reply(toApplicationShouldTerminate: allowed)
+        }
+        return .terminateLater
+    }
+
+}
+
+@main
+enum MDView {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        let viewer = Viewer()
+        app.setActivationPolicy(.regular)
+        app.delegate = viewer
+        withExtendedLifetime(viewer) { app.run() }
+    }
+}

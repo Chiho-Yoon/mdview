@@ -1,0 +1,4 @@
+* text=auto eol=lf
+frontend/vendor/** -text -whitespace
+frontend/vendor/fonts/** binary
+licenses/python/** -text -whitespace
