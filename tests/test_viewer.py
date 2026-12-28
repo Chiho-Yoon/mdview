@@ -606,6 +606,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(load(self.sid)["folder"],"/")
         # Both providers can be opened from an ancestor's list.
         meta=self.state/"runs"/self.sid/"codex.json"
+        self.assertFalse(meta.parent.exists())  # Viewing a blank chat creates no session.
+        meta.parent.mkdir(parents=True)
         meta.write_text(json.dumps(dict(dir=rel,title="Codex",count=1)))
         self.assertEqual(load(self.sid,"work")["folder"],expected)
         claude=str(uuid.uuid4())
@@ -820,7 +822,8 @@ class Tests(unittest.TestCase):
             self.assertEqual(loaded["limits"]["r"],2000000000)
             self.assertEqual(loaded["limits"]["f"],1999990000)
             self.assertEqual(loaded["items"][-2],dict(k="meter",n=120))
-            self.assertTrue(list((self.root/"sessions").rglob("rollout-*.jsonl")))
+            self.assertTrue(list((self.state/"codex/sessions").rglob("rollout-*.jsonl")))
+            self.assertFalse((self.root/"sessions").exists())
             self.assertFalse((self.root/"mdview/sessions").exists())
 
     def test_codex_meter_fallback(self):

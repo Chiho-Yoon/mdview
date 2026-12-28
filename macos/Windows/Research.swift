@@ -1,12 +1,64 @@
 import SwiftUI
 import AppKit
+import WebKit
+
+@MainActor
+struct DesignSource {
+    let space:Workspace
+    let sid:String
+    weak var view:WKWebView?
+
+    func currentWindow() async -> NSWindow? {
+        guard let view, let window = view.window else { return nil }
+        let active = try? await view.evaluateJavaScript("""
+            (document.getElementById('chat-frame')?.contentWindow || window).mdviewDesignID || ''
+            """) as? String
+        return active == sid ? window : nil
+    }
+}
+
+struct ResearchSetup: View {
+    @ObservedObject var model:Model
+    let space:Workspace
+    let candidate:JSON?
+    @State private var mode = "standard"
+    @State private var provider = "codex"
+
+    var body:some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text(L("Start a research workspace")).font(.title2.bold())
+            Button(L("Template Interview…")) {
+                model.app?.panels["research"]?.close()
+                model.app?.interview(space)
+            }.help(L("Design your template in Plan mode"))
+            Form {
+                if let candidate {
+                    Button(L("Review the structure in this folder…")) {
+                        model.app?.panels["research"]?.close()
+                        model.app?.showLayout(space,draft:Backend.formatted(candidate),useDefault:false)
+                    }
+                }
+                SetupPicker(model:model,mode:$mode,provider:$provider)
+            }.formStyle(.grouped)
+            HStack {
+                Text(L("Existing documents stay in place.")).foregroundStyle(.secondary)
+                Spacer()
+                Button(L(["plan","chat"].contains(mode) ? "Open Setup Chat" : "Review Structure")) {
+                    model.app?.panels["research"]?.close()
+                    if ["plan","chat"].contains(mode) { model.assist(space,mode:mode,provider:provider) }
+                    else { model.app?.showLayout(space,draft:mode=="standard" ? model.builtin : model.structure,useDefault:false) }
+                }.buttonStyle(.borderedProminent)
+            }
+        }.padding(20)
+    }
+}
 
 struct LayoutEditor: View {
     @ObservedObject var model: Model
     let space: Workspace?
     @State var text: String
     @State var saveAsDefault: Bool
-    var fromInterview = false
+    var design:DesignSource? = nil
     @State private var changes: [String] = []
     @State private var error = ""
     @State private var previewed = ""
@@ -44,7 +96,7 @@ struct LayoutEditor: View {
                 }.frame(minWidth:320)
                 ScrollView {
                     VStack(alignment:.leading,spacing:8) {
-                        Text(L("New Project")).font(.headline)
+                        Text(L("Project template")).font(.headline)
                         Text((summary["projects"] as? String ?? "projects") + "/<name>/").font(.system(.body,design:.monospaced))
                         ForEach(Array((summary["folders"] as? [String] ?? []).enumerated()),id:\.offset) { _, item in
                             Label(item,systemImage:"folder")
@@ -81,6 +133,9 @@ struct LayoutEditor: View {
                 Toggle(L("Make this my default for new research workspaces"),isOn:$saveAsDefault)
             } else {
                 Text(L("Changes to this default leave existing workspaces and projects untouched.")).foregroundStyle(.secondary)
+            }
+            if design != nil {
+                Text(L("Applying or saving finishes this design and deletes its temporary chat.")).font(.callout).foregroundStyle(.secondary)
             }
             if !error.isEmpty {
                 HStack {
@@ -124,17 +179,28 @@ struct LayoutEditor: View {
         Task {
             defer { busy = false }
             do {
+                if let window = await design?.currentWindow(),
+                   let app = model.app, !(await app.canDiscard([window])) { return }
                 if let space, useWorkspace {
                     guard previewed == text else { return }
-                    _ = try await Backend.call("apply", ["id":space.id,"layout":text,"expected":changes])
+                    var fields:JSON = ["id":space.id,"layout":text,"expected":changes]
+                    if let design { fields["designID"] = design.sid }
+                    _ = try await Backend.call("apply",fields)
                 }
-                if saveAsDefault || space == nil { _ = try await Backend.call("default",["layout":text]) }
+                if saveAsDefault || space == nil {
+                    var fields:JSON = ["layout":text]
+                    if let design, space == nil || !useWorkspace {
+                        fields["designID"] = design.sid
+                        fields["id"] = design.space.id
+                    }
+                    _ = try await Backend.call("default",fields)
+                }
                 try await model.refresh()
                 model.app?.panels["layout"]?.close()
-                if let space, useWorkspace {
-                    model.app?.refreshFiles(space)
-                    if fromInterview { model.app?.finishInterview(space,showProjects:true) }
-                    else { model.app?.showProjects(space) }
+                if let window = await design?.currentWindow() { window.close() }
+                if let space {
+                    if useWorkspace { await model.app?.researchReady(space) }
+                    else if design != nil { model.app?.open(space,chat:"/__mdview/chats?welcome=empty") }
                 }
             } catch { self.error=error.localizedDescription }
         }
@@ -195,119 +261,5 @@ private struct LayoutFields: View {
         guard canAdd else { return }
         update(["folders":folders+[candidate]])
         newFolder=""
-    }
-}
-
-struct ProjectsView: View {
-    @ObservedObject var model: Model
-    let space: Workspace
-    @State private var structure = ""
-    @State private var projects: [JSON] = []
-    @State private var directory = ""
-    @State private var candidate = ""
-    @State private var newName = ""
-    @State private var edit = ""
-    @State private var mode = "standard"
-    @State private var provider = "codex"
-    @State private var loaded = false
-    @State private var busy = false
-    var body: some View {
-        VStack(alignment:.leading,spacing:16) {
-            HStack {
-                Text(L("Projects")).font(.title2.bold())
-                Spacer()
-                if !structure.isEmpty {
-                    Button(L("Workspace Structure…")) { model.app?.showLayout(space,draft:structure,useDefault:false) }
-                }
-                Button { model.run { try await refresh() } } label: { Image(systemName:"arrow.clockwise") }
-            }
-            if !loaded { ProgressView() }
-            else if structure.isEmpty {
-                Text(L("Start a research workspace")).font(.headline)
-                Form {
-                    if !candidate.isEmpty {
-                        Button(L("Review the structure in this folder…")) {
-                            model.app?.showLayout(space,draft:candidate,useDefault:false)
-                        }
-                    }
-                    SetupPicker(model:model,mode:$mode,provider:$provider)
-                    Button(L("Template Interview…")) { model.app?.interview(space) }
-                        .help(L("Design your template in Plan mode"))
-                }.formStyle(.grouped)
-                HStack {
-                    Text(L("Existing documents stay in place.")).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L(["plan","chat"].contains(mode) ? "Open Setup Chat" : "Review Structure")) {
-                        if ["plan","chat"].contains(mode) { model.assist(space,mode:mode,provider:provider) }
-                        else { model.app?.showLayout(space,draft:mode=="standard" ? model.builtin : model.structure,useDefault:false) }
-                    }.buttonStyle(.borderedProminent)
-                }
-            } else {
-                HStack {
-                    TextField(edit.isEmpty ? L("New project name") : L("Rename {0}",edit),text:$newName)
-                        .textFieldStyle(.roundedBorder).onSubmit { save() }
-                    if !edit.isEmpty { Button(L("Cancel")) { edit=""; newName="" } }
-                    Button(L(edit.isEmpty ? "Create Project" : "Rename"),action:save)
-                        .disabled(newName.isEmpty).buttonStyle(.borderedProminent)
-                }
-                HStack {
-                    Text(L("Project")).frame(maxWidth:.infinity,alignment:.leading)
-                    Text(L("Status")).frame(width:85,alignment:.leading)
-                    Text(L("Last Updated")).frame(width:105)
-                    Spacer().frame(width:80)
-                }.font(.headline).foregroundStyle(.secondary)
-                Divider()
-                ScrollView {
-                    VStack(spacing:10) {
-                        ForEach(projects.indices,id:\.self) { i in
-                            let entry=projects[i]
-                            let title=entry["name"] as? String ?? ""
-                            let state=entry["status"] as? String ?? ""
-                            HStack {
-                                Button {
-                                    let raw = "/" + directory + "/" + title + "/STATUS.md"
-                                    let page = raw.addingPercentEncoding(withAllowedCharacters:.urlPathAllowed) ?? "/"
-                                    model.app?.open(model.latest(space),doc:page)
-                                } label: { Label(title,systemImage:"folder") }.buttonStyle(.link)
-                                    .frame(maxWidth:.infinity,alignment:.leading)
-                                Text(L(state)).frame(width:85,alignment:.leading)
-                                Text(entry["updated"] as? String ?? "").frame(width:105)
-                                Menu(L("Actions")) {
-                                    Button(L("Rename…")) { edit=title; newName=title }
-                                    if state != "Active" { Button(L("Mark Active")) { change("activate",title) } }
-                                    if state != "Archived" { Button(L("Archive")) { change("archive",title) } }
-                                }.frame(width:80)
-                            }
-                            Divider()
-                        }
-                        if projects.isEmpty { Text(L("Create a project to start tracking goals and progress.")).foregroundStyle(.secondary) }
-                    }
-                }
-                Text(L("Project changes update the managed table in README.md. All projects share one Git repository.")).font(.caption).foregroundStyle(.secondary)
-            }
-        }.padding(20).disabled(busy)
-        .task { do { try await refresh() } catch { model.report(error) } }
-    }
-    func refresh() async throws {
-        let result = try await Backend.call("projects",["id":space.id])
-        structure = Backend.formatted(result["structure"] as? JSON)
-        candidate = Backend.formatted(result["candidate"] as? JSON)
-        directory = (result["structure"] as? JSON)?["projects"] as? String ?? ""
-        projects = result["items"] as? [JSON] ?? []
-        loaded = true
-    }
-    func save() {
-        if !newName.isEmpty { change(edit.isEmpty ? "new" : "rename",edit.isEmpty ? newName : edit) }
-    }
-    func change(_ action:String, _ name:String) {
-        if action == "rename" && !model.confirm(L("Rename {0}?",name),"This moves the folder. Review links and end running chats in the project before renaming.","Rename") { return }
-        busy=true
-        model.run {
-            defer { busy=false }
-            _ = try await Backend.call("project",["id":space.id,"action":action,"name":name,"newName":newName])
-            newName=""; edit=""
-            try await refresh()
-            model.app?.refreshFiles(space)
-        }
     }
 }

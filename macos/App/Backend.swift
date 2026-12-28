@@ -208,9 +208,9 @@ final class Model: ObservableObject {
             if !item.trusted {
                 guard try await self.setTrust(item, enabled:true) else { return }
             }
-            var sid = UUID().uuidString.lowercased()
-            if provider == "codex" { sid = "c0de0001" + String(sid.dropFirst(8)) }
-            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)"
+            let response = try await Backend.call("designSession",["id":item.id,"mode":mode,"provider":provider,"editDefault":editDefault])
+            guard let sid = response["sid"] as? String else { throw Failure("Could not load this chat.") }
+            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)&design=1"
             self.app?.open(self.latest(item), chat: route, setup: true, editDefault:editDefault)
         }
     }

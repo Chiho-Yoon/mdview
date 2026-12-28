@@ -149,7 +149,11 @@ class GuideTests(Isolated):
             self.assertIn(heading, guide)
             self.assertNotIn("{{", guide)
             self.assertNotIn("최상위", guide)
-            self.assertEqual((guide.count(layout.START),guide.count(layout.END)),(1,1))
+            self.assertIn("templates/structure.json",guide)
+            self.assertIn("**＋ 버튼**" if language=="ko" else "**+**",guide)
+            self.assertIn("templates/project/",files["docs/SHARED.md"])
+            for obsolete in ("Create Project", "프로젝트 만들기", "PROJECT_STATUS", "mdview:projects"):
+                self.assertNotIn(obsolete,guide)
             for path in ("docs/WORKFLOW.md", "docs/HANDOFF.md","docs/SHARED.md","AGENTS.md","CLAUDE.md"):
                 self.assertIn(path, guide)
                 self.assertTrue(files[path])
@@ -179,9 +183,8 @@ class GuideTests(Isolated):
         readme = self.root/"README.md"
         self.assertEqual(readme.read_text(),guide)
         self.assertIn(proposal["instructions"],(self.root/"docs/SHARED.md").read_text())
-        self.call("project",action="new",name="사례 연구")
-        self.assertIn("[사례 연구]",readme.read_text())
-        self.assertEqual(readme.read_text().split(layout.END)[1],guide.split(layout.END)[1])
+        self.assertIn("자료 모음/관측 비교/", guide)
+        self.assertEqual(list((self.root/"자료 모음").iterdir()), [])
         readme.write_text("# My notes\n")
         preview = self.call("preview",layout=proposal)
         self.assertNotIn("readme",preview)

@@ -19,7 +19,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import codex_chat
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from workspace import store
+from workspace import design, store
 import overlap
 
 PROJECTS = os.path.join(os.getenv("CLAUDE_CONFIG_DIR", os.path.expanduser("~/.claude")), "projects")
@@ -226,9 +226,10 @@ def load_index(root):
     except (OSError, ValueError, KeyError):
         pass
     fresh = {}
+    hidden = store.design_ids()
     for mark in (store.state() / "runs").glob("*/origin.json"):
         sid = mark.parent.name
-        if not SID_RE.fullmatch(sid) or sid.startswith(codex_chat.PREFIX):
+        if sid in hidden or not SID_RE.fullmatch(sid) or sid.startswith(codex_chat.PREFIX):
             continue
         session = transcript_path(sid)
         if not session:
@@ -382,7 +383,8 @@ def op_list(root, req):
                              live=runner_alive(metadata.parent),recent=False))
     sessions.extend(codex_chat.sessions(sys.modules[__name__], root, req))
     deleted = trash_records(root)
-    sessions = [s for s in sessions if (s["id"] in deleted) == bool(req.get("trash"))]
+    hidden = store.design_ids()
+    sessions = [s for s in sessions if s["id"] not in hidden and (s["id"] in deleted) == bool(req.get("trash"))]
     if req.get("trash"):
         for session in sessions:
             entry = deleted[session["id"]]
@@ -526,7 +528,7 @@ def last_meter(events):
     return count, model
 
 
-def saved_display(folder, limit):
+def saved_display(folder, limit, stop=None):
     info = store.read(Path(folder) / "display.json", {})
     history = Path(folder) / "display.jsonl"
     if not info or not history.is_file() or history.is_symlink():
@@ -535,6 +537,8 @@ def saved_display(folder, limit):
     total = 0
     with history.open() as stream:
         for line in stream:
+            if total == stop:
+                break
             if line.endswith("\n"):
                 items.append(json.loads(line))
                 total += 1
@@ -548,6 +552,15 @@ def op_load(root, req):
     rdir = run_dir(root, sid)
     live = runner_alive(rdir)
     path = transcript_path(sid)
+    if not path and sid in store.design_ids():
+        # Temporary Claude chats have no external transcript. Replay previous
+        # processes from our display log and stream the live process from byte 0.
+        prior = store.read(Path(rdir) / "origin.json", {}).get("prior", 0) if live else None
+        saved = saved_display(rdir, limit, prior)
+        if saved:
+            return dict(saved, archived=False, live=live, recap=not live)
+        if live:
+            return dict(ok=True, items=[], live=True, offset=0, new=False)
     if not live and not path:
         archived = saved_display(rdir, limit)
         if archived:
@@ -820,7 +833,7 @@ def op_send(root, req):
     path = transcript_path(sid)
     if not path and find_transcript(sid):
         raise ValueError("This session is owned by another application.")
-    if not path and (Path(rdir)/"display.json").exists():
+    if not path and (Path(rdir)/"display.json").exists() and sid not in store.design_ids():
         raise ValueError("This saved chat is read-only. Start a new chat.")
     if path:
         if not req.get("force") and changed_elsewhere(path, rdir):
@@ -835,7 +848,8 @@ def op_send(root, req):
             message["images"] = store_images(rdir, images)
         append_line(inbox, message)
         return {"ok": True, "offset": file_size(events), "running": True}
-    write_json_atomic(Path(rdir) / "origin.json", dict(dir=os.path.relpath(cwd, root)))
+    prior = store.read(Path(rdir) / "display.json", {}).get("count", 0)
+    write_json_atomic(Path(rdir) / "origin.json", dict(dir=os.path.relpath(cwd, root), prior=prior))
     if images:
         message["images"] = store_images(rdir, images)
     with open(inbox, "w", encoding="utf-8") as f:
@@ -860,6 +874,7 @@ class Runner:
         self.edits = overlap.TurnEdits(sys.modules[__name__], root, self.rdir, cwd, self.emit)
         self.sid = sid
         self.interview = store.is_interview(sid)
+        self.design = sid in store.design_ids()
         self.claim = os.path.join(self.rdir, "runner.json")
         self.limits_file = os.path.join(store.state(), "limits.json")  # per model: the limits last heard of
         self.root = root
@@ -905,6 +920,13 @@ class Runner:
                    "--output-format", "stream-json", "--include-partial-messages",
                    "--permission-prompt-tool", "stdio", "--permission-prompts", "host",
                    "--append-system-prompt", VIEWER_PROMPT]
+        self.recap = []
+        if self.design:
+            command.append("--no-session-persistence")
+            saved = saved_display(self.rdir, 80) if not resume else None
+            if saved:
+                self.recap = [dict(role="user" if item["k"] == "user" else "assistant", text=item["t"])
+                              for item in saved["items"] if item["k"] in ("user", "text") and item.get("t")]
         command += ["--resume", sid] if resume else ["--session-id", sid]
         uploads = os.path.join(store.state(), "uploads", sid)
         os.makedirs(uploads, exist_ok=True)
@@ -1223,6 +1245,10 @@ class Runner:
         message = self.queue.popleft()
         text = message["text"]
         content, refs = self.content_of(message)
+        if self.recap:
+            context = json.dumps(self.recap, ensure_ascii=False)
+            content.insert(0, {"type":"text", "text":"Earlier template design conversation for context:\n" + context[-60000:]})
+            self.recap = []
         if message.get("model") and message["model"] != self.model:
             self.model = message["model"]
             self.control({"subtype": "set_model", "model": self.model})
@@ -1344,6 +1370,9 @@ class Runner:
             if now - last_poll >= POLL:
                 last_poll = now
                 self.poll_inbox()
+                if self.design and (Path(self.rdir) / "shutdown").exists():
+                    self.queue.clear()
+                    self.handle_inbox({"kind": "shutdown"})
             if not self.busy and self.queue and now >= self.ready_at:
                 if not store.connected("claude") or not runner_current(self.rdir, "claude"):
                     self.queue.clear()
@@ -1392,6 +1421,8 @@ class Runner:
 
 
 def dispatch(root, request, sid, operation):
+    if sid and (store.pending_design(sid) or (request.get("design") and sid not in store.design_ids())):
+        return dict(ok=False, error="design_finished")
     trashed = bool(sid and sid in trash_records(root))
     if trashed and request["op"] not in ("load", "image"):
         return dict(ok=False, error="trashed")
@@ -1461,15 +1492,25 @@ def main():
         raise ValueError("The workspace location changed. Reopen this window.")
     os.umask(0o077)
     if args.runner:
-        if valid_sid(args.runner).startswith(codex_chat.PREFIX):
-            codex_chat.run(sys.modules[__name__], root, args.runner)
-            return
-        Runner(root, valid_sid(args.runner), args.cwd, args.resume).run()
+        sid = valid_sid(args.runner)
+        try:
+            if store.pending_design(sid):
+                (Path(run_dir(root, sid)) / "runner.json").unlink(missing_ok=True)
+                return
+            if sid.startswith(codex_chat.PREFIX):
+                codex_chat.run(sys.modules[__name__], root, args.runner)
+            else:
+                Runner(root, sid, args.cwd, args.resume).run()
+        finally:
+            if store.pending_design(args.runner):
+                with codex_chat.lock(store.state()):
+                    design.collect()
         return
     try:
         request = json.loads(sys.stdin.readline())
         if request["op"] == "cleanup":
             with codex_chat.lock(store.state()):
+                design.collect()
                 print(json.dumps(clean_trash(root)))
             return
         operation = {"list": op_list, "load": op_load, "follow": op_follow, "send": op_send,
@@ -1480,6 +1521,7 @@ def main():
             # Serialize the live check with starting either CLI from another tab.
             with codex_chat.lock(store.state()):
                 if request["op"] == "list":
+                    design.collect()
                     clean_trash(root)
                     result = op_list(root, request)
                 elif request["kind"] == "user":

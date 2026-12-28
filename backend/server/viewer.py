@@ -440,14 +440,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def storage(self, nonce):
-        saved = json.dumps(store.read(store.state() / "preferences.json", {})).replace("<", r"\u003c")
+    def storage(self, nonce, chat_sid=""):
+        prefs = store.read(store.state() / "preferences.json", {})
+        visible = {key: value for key, value in prefs.items() if store.chat_preference_owner(key) in ("", chat_sid)}
+        saved = json.dumps(visible).replace("<", r"\u003c")
         code = script("preferences").replace("__TOKEN__", json.dumps(self.sync.token)).replace("__SAVED__", saved)
         messages = json.dumps(language.catalog(language.current()), ensure_ascii=False).replace("<", r"\u003c")
         return (f'<script nonce="{nonce}">window.mdviewStrings={messages};\n'
                 f'{INTERFACE_JS}\n{code}</script>')
 
-    def send_page(self, title, nav, crumbs, content, script="", plain_script="", embed=False, code=200):
+    def send_page(self, title, nav, crumbs, content, script="", plain_script="", embed=False, code=200, chat_sid=""):
         nonce = secrets.token_urlsafe(16)
         csp = ("default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' 'self'; "
                f"font-src 'self' data:; script-src 'nonce-{nonce}'; "
@@ -490,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
         page = (
             f'<!doctype html><html lang="{language.current()}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{html.escape(title)}</title><style>{CSS}</style>{self.storage(nonce)}{early}</head>"
+            f"<title>{html.escape(title)}</title><style>{CSS}</style>{self.storage(nonce, chat_sid)}{early}</head>"
             + (f'<body class="embed">{inner}' if embed else f'<body><div class="wrap"><nav{nav_class}>{nav}</nav>{NAV_BAR}{inner}</div>')
             + f'<script nonce="{nonce}">translateControls()</script>{libs}</body></html>'
         )
@@ -754,7 +756,8 @@ class Handler(BaseHTTPRequestHandler):
         if folder is None:
             return self.not_found()
         if path == CHATS_PATH:
-            return self.serve_chat_list(*folder, trash=query.get("trash") == ["1"])
+            return self.serve_chat_list(*folder, trash=query.get("trash") == ["1"],
+                                        welcome=query.get("welcome", [""])[0])
         if path == CHAT_PATH:
             return self.serve_chat_page(*folder, query)
         return self.not_found()
@@ -831,7 +834,21 @@ class Handler(BaseHTTPRequestHandler):
     def chat_href(self, rel, **fields):
         return CHAT_PATH + "?" + urllib.parse.urlencode(dict(fields, dir=rel))
 
-    def serve_chat_list(self, full, rel, trash=False):
+    def project_invitation(self, research):
+        if not store.workspace(os.environ["MDVIEW_WORKSPACE"])["trusted"]:
+            note = tr("Use + to review folder trust before starting a chat. You can also keep working offline.")
+        elif not any(store.connected(name) for name in ("codex", "claude")):
+            note = tr("The + button opens assistant setup. You can also keep working offline.")
+        elif research:
+            note = tr("Try the example in the README. Review the requested changes before granting write access.")
+        else:
+            note = tr("Share your goal and ask which notes would help you pick up the work in a new chat.")
+        return ('<aside class="project-invite" aria-labelledby="project-invite-title">'
+                f'<strong id="project-invite-title">{tr("Start your first project")}</strong>'
+                f'<p>{tr("Click + beside Codex or Claude above. Tell the assistant the project name and what you want to do.")}</p>'
+                f'<p>{note}</p></aside>')
+
+    def serve_chat_list(self, full, rel, trash=False, welcome=""):
         directory = rel.replace(os.sep, "/")
         answer = self.chat_rpc({"op": "list", "dir": directory, "trash": trash})
         link = CHATS_PATH + "?" + urllib.parse.urlencode({"dir": directory})
@@ -858,6 +875,10 @@ class Handler(BaseHTTPRequestHandler):
         if not trash:
             head += f'<a class="trash-link" href="{html.escape(link)}&amp;trash=1">Trash</a>'
         head += '</div>'
+        show_guide = not trash and not rel and welcome in ("research", "empty")
+        if show_guide:
+            readme = any((Path(full) / f).is_file() for f in ("README.md", "readme.md"))
+            head += self.project_invitation(welcome == "research" and readme)
         if not answer or not answer.get("ok"):
             body = "<p>" + tr("Could not load local chats. Reopen the workspace or check its location in Settings.") + "</p>"
         else:
@@ -899,7 +920,9 @@ class Handler(BaseHTTPRequestHandler):
                 entry = f'<a class="chat-info" href="{href}">{info}</a>'
                 rows.append(f'<div class="chat-row" data-provider="{provider}" data-sid="{sid}"{stamp}>{entry}{action}</div>')
             empty = "No matching chats in Trash." if trash else "No matching chats in this folder."
-            if not rows and not trash:
+            if show_guide and not rows:
+                empty = ""
+            elif not rows and not trash:
                 if any(store.connected(name) for name in ("claude","codex")):
                     empty = "Choose an assistant above to start a conversation in this folder."
                 elif any(store.settings().get(name+"Enabled") for name in ("claude","codex")):
@@ -937,8 +960,15 @@ class Handler(BaseHTTPRequestHandler):
                         defaultModel=prefs.get(provider + "Model", ""), connected=allowed,
                         connection=prefs.get(provider + "ChangedAt", 0))
         # The session belongs to this workspace and is created on the native side.
-        # Reopening the same conversation from history must also keep it in Plan.
-        interview = store.is_interview(query["sid"][0])
+        # The native wizard can resume an unfinished interview only in Plan.
+        sid = query["sid"][0]
+        if store.pending_design(sid):
+            return self.not_found()
+        interview = store.is_interview(sid)
+        if sid in store.design_ids():
+            defaults["design"] = True
+        elif query.get("design") == ["1"]:
+            return self.not_found()
         if query.get("interview") == ["1"] and not interview:
             return self.not_found()
         if interview:
@@ -1017,7 +1047,7 @@ class Handler(BaseHTTPRequestHandler):
                     '<option value="auto-review" title="Workspace write with automatic approval review">Auto review</option>'
                     '<option value="full-access" title="Runs commands without Codex sandboxing or approval prompts">Full access</option></select>' + body[b:])
         code = INTERVIEW_JS if interview else CHAT_JS
-        self.send_page("Chat", "", "", body, code.replace("__CONFIG__", config), embed=True)
+        self.send_page("Chat", "", "", body, code.replace("__CONFIG__", config), embed=True, chat_sid=sid)
 
     def serve_chat_load(self, query):
         sid = query.get("sid", [""])[0]
@@ -1089,9 +1119,12 @@ class Handler(BaseHTTPRequestHandler):
         if not runs.is_dir() or runs.is_symlink():
             cursors.clear()
             return
+        # A notification would expose the temporary prompt in Notification Center
+        # and open a second copy outside the wizard when clicked.
+        designs = store.design_ids()
         for folder in runs.iterdir():
             sid = folder.name
-            if not UUID_RE.fullmatch(sid) or folder.is_symlink():
+            if sid in designs or not UUID_RE.fullmatch(sid) or folder.is_symlink():
                 continue
             if sid.startswith("c0de0001-"):
                 # Async cards can outlive the runner, including very short turns.
@@ -1485,7 +1518,7 @@ class Handler(BaseHTTPRequestHandler):
                 f'<h3>{tr("When you start a new chat")}</h3>'
                 f'<p>{tr("Tell the assistant which note to read. For example, if you named it Notes.md, try asking this.")}</p>'
                 f'<blockquote>{tr("Read Notes.md and suggest the next step. Ask me if anything is unclear.")}</blockquote>'
-                f'<p><a href="mdview://projects">{tr("Explore research templates")}</a></p></article>')
+                f'<p><a href="mdview://research">{tr("Explore research templates")}</a></p></article>')
         crumbs = self.chat_button(rel, url_of(rel) + ("/" if rel else "")) + crumbs
         self.send_page(rel or tr("root"), self.nav(full,items=items), crumbs, content, script)
 

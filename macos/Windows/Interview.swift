@@ -128,7 +128,7 @@ struct Interview: View {
                     if session.view != nil {
                         Button(L("New Interview")) {
                             guard model.confirm("Start a new interview?",
-                                "Your previous conversation stays in Chat List. Unsent changes will be discarded.",
+                                "Start over with this assistant. Design chats are temporary and stay out of Chat List.",
                                 "New Interview") else { return }
                             restart = true
                             attempt += 1
@@ -142,7 +142,7 @@ struct Interview: View {
                     VStack(alignment:.leading,spacing:14) {
                         Text(L("Connect an assistant to start the interview.")).font(.headline)
                         AccountCard(model:model,tool:provider)
-                        Text(L("You can design later from Projects → Template Interview.")).foregroundStyle(.secondary)
+                        Text(L("You can return from File → Research Setup → Template Interview.")).foregroundStyle(.secondary)
                     }.padding(24)
                 } else if !trusted {
                     VStack(spacing:14) {

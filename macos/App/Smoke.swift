@@ -147,9 +147,9 @@ extension Viewer {
             throw Failure("No file conflict preview.")
         }
         _ = try await Backend.call("apply",["id":first.id,"layout":model.builtin,"expected":changes])
-        _ = try await Backend.call("project",["id":first.id,"name":"한글 研究","action":"new"])
-        let record = try await Backend.call("projects",["id":first.id])
-        guard (record["items"] as? [JSON])?.first?["name"] as? String == "한글 研究",
+        let record = try await Backend.call("structure",["id":first.id])
+        guard record["structure"] is JSON, record["items"] == nil,
+              try FileManager.default.contentsOfDirectory(atPath:first.root+"/projects").isEmpty,
               try String(contentsOf:note,encoding:.utf8).hasPrefix("# Saved"),
               try FileManager.default.contentsOfDirectory(atPath:second.root).isEmpty else {
             throw Failure("Research preview or workspace isolation failed.")
@@ -208,9 +208,10 @@ extension Viewer {
         try await check(korean,"\(chat)?.querySelector('#chat-mode')?.value === 'plan' && \(chat)?.querySelector('#chat-input')?.value.includes('root README.md') && \(chat)?.querySelector('#chat-send')?.textContent === '전송' && !\(chat)?.querySelector('#chat-log').children.length")
         print("PASS: Korean controls, untranslated file names and content, separate Plan draft without automatic send")
         if CommandLine.arguments.contains("--render-previews") {
-            open(personal)
+            open(personal,chat:"/__mdview/chats?welcome=empty")
             let blank = smokeWindows.last!
             try await check(blank,"\(doc)?.querySelector('.workspace-intro h2')?.textContent === '메모 한 장으로 시작해 보세요' && !!\(chat)?.querySelector('.chatlist')")
+            try await check(blank,"!!\(chat)?.querySelector('.project-invite') && \(chat)?.querySelectorAll('.newchat').length === 2")
             try await snapshot(blank,"empty-ko")
             let notesFolder = URL(fileURLWithPath:personal.root)
             try """
@@ -258,6 +259,7 @@ extension Viewer {
                        {"visibility":"list","slug":"example-b","display_name":"Example B"}]}
             """.write(to:catalog.appendingPathComponent("models_cache.json"),atomically:true,encoding:.utf8)
         let previews = CommandLine.arguments.contains("--render-previews")
+        var reviewedID = ""
         for code in ["ko","en"] {
             let ko = code == "ko"
             let suffix = ko ? "-ko" : ""
@@ -462,6 +464,11 @@ extension Viewer {
             for _ in 0..<60 where panels["layout"] == nil { try await Task.sleep(for:.milliseconds(50)) }
             guard let layout = panels["layout"], !FileManager.default.fileExists(atPath:space.root+"/README.md")
             else { throw Failure("Incorrect interview review target or premature write.") }
+            let design = DesignSource(space:space,sid:session.sid,view:view)
+            guard !session.sid.isEmpty, await design.currentWindow() === panel else {
+                throw Failure("Review lost the design chat identity.")
+            }
+            reviewedID = session.sid
             layout.close()
             panel.close()
             guard interviewViews[space.id] == nil else { throw Failure("The interview did not close.") }
@@ -471,12 +478,40 @@ extension Viewer {
         let result = try await Backend.call("preview",["id":space.id,"layout":model.builtin])
         guard let changes = result["changes"] as? [String], let guide = result["readme"] as? String,
               guide.contains("폴더 구조"), guide.contains("동작 방식") else { throw Failure("Missing workspace guide.") }
-        _ = try await Backend.call("apply",["id":space.id,"layout":model.builtin,"expected":changes])
+        _ = try await Backend.call("apply",["id":space.id,"layout":model.builtin,"expected":changes,"designID":reviewedID])
+        let data = Backend.support.appendingPathComponent("workspaces/"+space.id)
+        guard !FileManager.default.fileExists(atPath:data.appendingPathComponent("interviews.json").path) else {
+            throw Failure("Completed wizard attempts were not retired.")
+        }
+        print("PASS: native review targets the correct design and removes all completed wizard attempts")
         guard try String(contentsOfFile:space.root+"/README.md",encoding:.utf8) == guide else { throw Failure("Guide differs from preview.") }
-        open(space,doc:"/README.md")
-        guard let view = smokeWindows.last else { throw Failure("Missing workspace guide.") }
-        try await check(view,"document.getElementById('doc-frame')?.contentDocument?.querySelector('main pre')?.textContent.includes('WORKFLOW.md')")
+        guard let view = await researchReady(space) else { throw Failure("Missing workspace guide.") }
+        try await check(view,"""
+            (() => {
+                const main = document.getElementById('doc-frame')?.contentDocument?.querySelector('main');
+                return main?.querySelector('pre')?.textContent.includes('WORKFLOW.md') &&
+                    main.innerText.includes('관측 비교') && !main.innerText.includes('**＋') &&
+                    !!Array.from(main.querySelectorAll('strong')).find(item => item.textContent === '＋ 버튼');
+            })()
+            """)
+        try await check(view,"""
+            (() => {
+                const page=document.getElementById('chat-frame')?.contentDocument;
+                return page?.querySelector('.project-invite')?.innerText.includes('첫 프로젝트') &&
+                    page.querySelectorAll('.newchat').length===2 && !page.querySelector('.chat-row') &&
+                    !document.querySelector('#split.closed');
+            })()
+            """)
         if previews { try await snapshot(view,"research-guide-ko") }
+        _ = try await view.evaluateJavaScript("document.getElementById('chat-frame').contentDocument.querySelector('.newchat[href^=\"/__mdview/chat\"]').click()")
+        try await check(view,"""
+            (() => {
+                const page=document.getElementById('chat-frame')?.contentDocument;
+                return page?.getElementById('chat-input')?.value === '' && !page.getElementById('interview-setup') &&
+                       !page.querySelector('.msg.user') && !!page.getElementById('meter');
+            })()
+            """)
+        print("PASS: guided + opens a blank regular chat with no automatic send")
         print("PASS: Korean research README preview matches the rendered workspace guide")
     }
 
@@ -505,8 +540,8 @@ extension Viewer {
               WorkspaceKind.allCases == [.empty,.standard,.design]
         else { throw Failure("Unexpected setup routing.") }
         try await model.chooseLanguage("ko")
-        panel("language-test",title:L("Projects")+" — Save",width:400,height:200) { EmptyView() }
-        guard panels["language-test"]?.title == "프로젝트 — Save" else { throw Failure("Incorrect localized title.") }
+        panel("language-test",title:L("Research Setup")+" — Save",width:400,height:200) { EmptyView() }
+        guard panels["language-test"]?.title == "연구 환경 설정 — Save" else { throw Failure("Incorrect localized title.") }
         let menu = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
         guard let item = menu.first(where:{$0.action == #selector(welcome(_:))}),
               item.title == "홈", item.keyEquivalent == "n", item.keyEquivalentModifierMask == [.command,.shift],
@@ -542,7 +577,7 @@ extension Viewer {
               try FileManager.default.contentsOfDirectory(atPath:space.root).isEmpty
         else { throw Failure("Setup state did not persist.") }
         try await model.chooseLanguage("en")
-        guard panels["language-test"]?.title == "Projects — Save" else { throw Failure("A window title did not change languages.") }
+        guard panels["language-test"]?.title == "Research Setup — Save" else { throw Failure("A window title did not change languages.") }
         panels["language-test"]?.close()
         print("PASS: language selection, setup routing, Welcome shortcut, folder preview, interview and preferences")
     }

@@ -396,7 +396,7 @@ struct SetupWizard:View {
             } catch { issues.append(L(error.localizedDescription)) }
             if draft.kind != .design { model.app?.panels["wizard"]?.close() }
             switch draft.kind {
-            case .empty: model.app?.open(item)
+            case .empty: model.app?.open(item,chat:"/__mdview/chats?welcome=empty")
             case .standard:
                 model.app?.open(item)
                 model.app?.showLayout(item,draft:model.builtin,useDefault:false)

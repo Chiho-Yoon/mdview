@@ -33,6 +33,34 @@ def desktop_home():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").resolve()
 
 
+def prepare_home(store, folder, sid):
+    """Called only in a dedicated runner. The CLI login is shared, its history is not."""
+    base = desktop_home()
+    parent = folder if sid in store.design_ids() else store.state()
+    home = store.local_dir(parent / "codex")
+    if base == home:
+        raise ValueError("Unexpected Codex home.")
+    # Keep the user's CLI policies and login in place. No token reads or copies.
+    # Never link databases, transcripts, caches or the desktop's session index.
+    shared = ("auth.json", "auth.json.lock", "auth.lock", "config.toml",
+              "AGENTS.md", "rules", "hooks.json", "skills", "plugins")
+    for name in shared:
+        source, target = base / name, home / name
+        if source.exists():
+            try:
+                target.symlink_to(source, target_is_directory=source.is_dir())
+            except FileExistsError:
+                if not target.is_symlink() or target.readlink() != source:
+                    raise ValueError("Unexpected file in private Codex home.")
+    if (home / "auth.json").is_file() and not (home / "auth.json").is_symlink():
+        raise ValueError("Unexpected credentials in private Codex home.")
+    for entry in home.iterdir():
+        if entry.is_symlink() and (entry.name not in shared or entry.readlink() != base / entry.name):
+            raise ValueError("Unexpected link in private Codex home.")
+    os.environ["CODEX_HOME"] = str(home)
+    os.environ["CODEX_SQLITE_HOME"] = str(home)
+
+
 def sessions(api, root, req):
     target = Path(api.safe_dir(root, req.get("dir", "")))
     for path in (api.store.state() / "runs").glob(PREFIX + "*/codex.json"):
@@ -250,9 +278,14 @@ def rpc(api, root, req):
     sid = api.valid_sid(req["sid"])
     folder = Path(api.run_dir(root, sid))
     events = folder / "events.jsonl"
+    if req["op"] == "load" and not folder.exists():
+        # An old web view may still be polling after a design was removed.
+        return dict(ok=True, title="", new=True, dir=None, items=[], omitted=0,
+                    live=False, offset=0, limits=None, archived=False, legacy=False)
     with lock(folder):
         meta = metadata(folder)
         live = api.runner_alive(folder)
+        legacy = bool((live or meta.get("thread")) and not meta.get("privateHome"))
         if req["op"] == "load":
             limit = max(1, min(int(req.get("limit", 400)), 20000))
             items = []
@@ -297,7 +330,8 @@ def rpc(api, root, req):
             while start and items[start]["k"] != "turn_start":
                 start -= 1
             return dict(ok=True, title=meta.get("title", ""), new=not meta, dir=meta.get("dir"),
-                        items=items[start:], omitted=start, live=live, offset=offset, limits=limits)
+                        items=items[start:], omitted=start, live=live, offset=offset, limits=limits,
+                        archived=legacy, legacy=legacy)
         key = req.get("_approval_key") or uuid.uuid4().hex
         inbox = Inbox(api, folder, key)
         kind = req["kind"]
@@ -311,6 +345,8 @@ def rpc(api, root, req):
                     (folder / "shutdown").touch()
                 (folder / "stop").touch()
             return dict(ok=live, error=None if live else "not_running")
+        if legacy:
+            return dict(ok=False, error="legacy_thread")
         if live and req.get("implement"):
             return dict(ok=False, error="busy")
         if live and (not inbox.path.exists() or (folder / "shutdown").exists()):
@@ -343,6 +379,7 @@ def rpc(api, root, req):
         pics = [im["file"] for im in api.store_images(folder, images)]
         if not meta:
             meta = dict(dir=os.path.relpath(cwd, root), title=text[:65] or "Image", count=0)
+        meta["privateHome"] = True
         msg = dict(text=text, pics=pics, mode=mode, model=model, effort=effort, fast=fast)
         offset = api.file_size(events)
         answer = req.get("answerTo")
@@ -402,6 +439,7 @@ def run(api, root, sid):
                     msg = state.pop("initial")
                     inbox.save(state)
                 cwd = api.safe_dir(root, meta["dir"])
+                prepare_home(api.store, folder, sid)
             api.store.provider("codex")
             if not api.runner_current(folder, "codex"):
                 raise ValueError("The account changed. Review queued messages before sending them again.")

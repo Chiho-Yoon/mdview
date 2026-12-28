@@ -21,7 +21,7 @@ MODES = {
 }
 
 INITIALIZE = dict(id="init", method="initialize", params=dict(
-    clientInfo=dict(name="mdview", title="MDView", version="0.5.0"),
+    clientInfo=dict(name="mdview", title="MDView", version="0.6.0"),
     capabilities=dict(experimentalApi=True, requiredHumanApproval=True)))
 QUESTION = "item/tool/requestUserInput"
 COMMAND = "item/commandExecution/requestApproval"
@@ -174,7 +174,9 @@ def run_turn(api, folder, cwd, meta, msg, prompt, meter, emit, key, lock, inbox,
     messages = queue.Queue()
     with (folder / "codex.err").open("wb") as err:
         proc = subprocess.Popen([api.store.provider("codex"), "app-server", "--stdio",
-                                 "--enable", "default_mode_request_user_input"], cwd=cwd,
+                                 "--enable", "default_mode_request_user_input",
+                                 "-c", "sqlite_home=" + json.dumps(os.environ["CODEX_HOME"], ensure_ascii=False),
+                                 "-c", "log_dir=" + json.dumps(os.path.join(os.environ["CODEX_HOME"], "log"), ensure_ascii=False)], cwd=cwd,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                                 start_new_session=True)
 

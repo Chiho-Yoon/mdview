@@ -64,8 +64,7 @@ class SetupTests(Isolated):
         plan = self.call("preview", layout=current)["changes"]
         self.assertEqual(list(self.root.iterdir()), [])
         self.call("apply", layout=current, expected=plan)
-        self.call("project", action="new", name="표본 A")
-        note = self.root / "projects/표본 A/PROJECT.md"
+        note = self.root / "templates/project/PROJECT.md"
         self.assertIn("연구 목표", note.read_text())
         content = {f:f.read_bytes() for f in self.root.rglob("*") if f.is_file()}
         update = dict(current, instructions="Keep these notes: 편집, Save, PROJECT.md")
@@ -76,11 +75,10 @@ class SetupTests(Isolated):
         self.assertEqual(info["builtin"], layout.builtin("en"))
         for f, text in content.items():
             self.assertEqual(f.read_bytes(), text)
-        self.call("project",action="new",name="Edit")
         header = (self.root/"README.md").read_text()
         self.assertIn("| 프로젝트 | 상태 | 최근 변경 |", header)
-        self.assertIn("[Edit]", header)
-        self.assertEqual((self.root/"projects/Edit/PROJECT.md").read_text(), note.read_text())
+        self.assertIn("projects/관측 비교/", header)
+        self.assertFalse(list((self.root/"projects").iterdir()))
 
     def test_setup_drafts_respect_provider_and_mode(self):
         server = Service(self.wid)

@@ -190,7 +190,7 @@
     if (narrow.matches) showMode("chat");
     return true;
   };
-  if (narrow.matches && /[?&]notification=1(&|$)/.test(pane.getAttribute("data-pane") || "")) showMode("chat");
+  if (narrow.matches && /[?&](notification=1|welcome=research|welcome=empty)(&|$)/.test(pane.getAttribute("data-pane") || "")) showMode("chat");
   // Ctrl+C anywhere in the window stops the reply of the chat on show.
   function stopChat(){
     if (split.classList.contains("closed") || paneIsList) return;

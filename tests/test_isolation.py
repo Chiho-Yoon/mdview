@@ -113,6 +113,10 @@ class IsolationTests(Isolated):
                 self.assertFalse(history["items"][-1]["err"])
                 self.assertIn(names[i],str(history))
                 self.assertNotIn(names[1-i],str(history))
+            homes = [store.data_for(wid)/"codex" for wid in (self.wid,wid2)]
+            self.assertTrue(all(home.is_dir() for home in homes))
+            self.assertFalse(homes[0].samefile(homes[1]))
+            self.assertFalse((self.temp/"Fake Home"/"sessions").exists())
         finally:
             for item in services:
                 if item.load(sid).get("live"):

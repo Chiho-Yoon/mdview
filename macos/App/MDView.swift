@@ -111,7 +111,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         window.contentView = view
         let accessory = NSTitlebarAccessoryViewController()
         let bar = NSHostingView(rootView: WorkspaceBar(space:server.space, setup:setup, model:model))
-        bar.frame = NSRect(x:0,y:0,width:setup ? 465 : 356,height:26)
+        bar.frame = NSRect(x:0,y:0,width:setup ? 386 : 276,height:26)
         accessory.view = bar
         accessory.layoutAttribute = .right
         window.addTitlebarAccessoryViewController(accessory)
@@ -259,7 +259,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             panel(key,title:L("Template Interview"),width:740,height:620) { content }
         }
     }
-    func finishInterview(_ space:Workspace, showProjects:Bool = false) {
+    func finishInterview(_ space:Workspace) {
         guard let panel = panels["interview"+space.id] else { return }
         model.run {
             guard await self.canDiscard([panel]) else { return }
@@ -269,7 +269,6 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             } else {
                 self.open(self.model.latest(space))
             }
-            if showProjects { self.showProjects(space) }
         }
     }
     @objc func openFolder(_ sender: Any?) {
@@ -315,21 +314,51 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             SettingsView(model:model,selection:section)
         }
     }
-    @objc func projects(_ sender: Any?) { if let current { showProjects(current) } else { welcome(nil) } }
+    @objc func researchSetup(_ sender: Any?) { if let current { showResearch(current) } else { welcome(nil) } }
     @objc func sourceControl(_ sender: Any?) { if let current { showGit(current) } else { welcome(nil) } }
-    func showProjects(_ space: Workspace) {
-        panel("projects"+space.id, title:L("Projects")+" — "+space.title,width:750,height:540,replace:true) {
-            ProjectsView(model:model,space:space)
+    func showResearch(_ space:Workspace) {
+        model.run {
+            let result = try await Backend.call("structure",["id":space.id])
+            if let structure = result["structure"] as? JSON {
+                self.showLayout(space,draft:Backend.formatted(structure),useDefault:false)
+            } else {
+                self.panel("research",title:L("Research Setup")+" — "+space.title,width:580,height:430,replace:true) {
+                    ResearchSetup(model:self.model,space:space,candidate:result["candidate"] as? JSON)
+                }
+            }
         }
     }
+
+    // Reuse an idle workspace window. Never navigate away from another chat or an editor.
+    @discardableResult
+    func researchReady(_ space:Workspace) async -> WKWebView? {
+        refreshFiles(space)
+        for window in windows.reversed() where contexts[window]?.space.id == space.id {
+            guard let view = window.contentView as? WKWebView, let server = contexts[window],
+                  (try? await view.evaluateJavaScript("""
+                      (() => {
+                        const chat = document.getElementById('chat-frame')?.contentWindow?.location.pathname;
+                        const doc = document.getElementById('doc-frame')?.contentDocument;
+                        return (chat === '/__mdview/chats' || chat === 'blank') &&
+                            doc?.location.pathname === '/' && !doc.getElementById('editor');
+                      })()
+                      """) as? Bool) == true else { continue }
+            server.load(view,chat:"/__mdview/chats?welcome=research")
+            if !testing { window.makeKeyAndOrderFront(nil) }
+            return view
+        }
+        open(model.latest(space),chat:"/__mdview/chats?welcome=research")
+        return windows.last?.contentView as? WKWebView
+    }
+
     func showGit(_ space: Workspace) {
         panel("git"+space.id,title:L("Source Control")+" — "+space.title,width:920,height:640) {
             SourceControl(model:model,space:space)
         }
     }
-    func showLayout(_ space: Workspace?, draft: String, useDefault: Bool, fromInterview:Bool = false) {
+    func showLayout(_ space: Workspace?, draft: String, useDefault: Bool, design:DesignSource? = nil) {
         panel("layout",title:space.map {L("Research Setup")+" — "+$0.title} ?? L("Default Research Structure"),width:820,height:650,replace:true) {
-            LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault,fromInterview:fromInterview)
+            LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault,design:design)
         }
     }
 
@@ -346,15 +375,21 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             defaultsOnly = defaultEditors.contains(window)
         }
         model.run {
-            let source = try await view.evaluateJavaScript("""
-               (document.getElementById('chat-frame')?.contentWindow || window).mdviewProposal?.() || ''
-            """) as? String ?? ""
+            let result = try await view.evaluateJavaScript("""
+               (() => {
+                   const chat = document.getElementById('chat-frame')?.contentWindow || window;
+                   return {source:chat.mdviewProposal?.() || '', sid:chat.mdviewDesignID || ''};
+               })()
+            """) as? JSON
+            let source = result?["source"] as? String ?? ""
+            let sid = result?["sid"] as? String ?? ""
+            let design = sid.isEmpty ? nil : DesignSource(space:space,sid:sid,view:view)
             if let interview, interview.view !== view { return }
             guard let raw = source.data(using:.utf8), let object = try? JSONSerialization.jsonObject(with:raw) as? JSON else {
                 throw Failure("Ask the assistant for a fenced JSON structure first, or paste it in Settings → Research.")
             }
             self.showLayout(defaultsOnly ? nil : space,draft:Backend.formatted(object),useDefault:defaultsOnly,
-                            fromInterview:interview != nil)
+                            design:design)
         }
     }
 
@@ -390,7 +425,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         }
         if action.navigationType == .linkActivated {
             if url.absoluteString == "mdview://assistants" { showSettings(section:"AI Assistants") }
-            else if url.absoluteString == "mdview://projects" { showProjects(model.latest(server.space)) }
+            else if url.absoluteString == "mdview://research" { showResearch(model.latest(server.space)) }
             else if url.absoluteString == "mdview://trust" {
                 model.run { _ = try await self.model.setTrust(server.space,enabled:true) }
             }
@@ -451,7 +486,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         menu("File", [("Welcome", "welcome:", "n"), ("Open Folder…", "openFolder:", "o"),
                       ("New Document…", "newDocument:", ""), ("New Workspace Wizard…","startWizard:",""),
                       ("New Workspace…", "newWorkspace:", ""), ("Clone Repository…", "cloneFolder:", ""),
-                      ("Source Control…", "sourceControl:", ""), ("Projects…", "projects:", ""), ("Review Research Structure in Chat…", "reviewCurrent:", ""), ("New Window", "newViewer:", "n"), ("Close", "performClose:", "w")])
+                      ("Source Control…", "sourceControl:", ""), ("Research Setup…", "researchSetup:", ""), ("Review Research Structure in Chat…", "reviewCurrent:", ""), ("New Window", "newViewer:", "n"), ("Close", "performClose:", "w")])
         menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
                       ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
                       ("Select All", "selectAll:", "a")])

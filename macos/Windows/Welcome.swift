@@ -24,13 +24,13 @@ struct WorkspaceBar: View {
                 Button(L("Open Folder…")) { model.app?.openFolder(nil) }
                 Button(L("New Workspace…")) { model.app?.newWorkspace(nil) }
                 Button(L("Clone Repository…")) { model.app?.cloneFolder(nil) }
+                Button(L("Research Setup…")) { model.app?.showResearch(space) }
                 Divider()
                 ForEach(model.visible.prefix(12)) { item in
                     Button(item.title) { model.open(path:item.root) }.help(item.root)
                 }
             } label: { Image(systemName:"folder") }
             .fixedSize().help(L("Workspaces"))
-            Button(L("Projects")) { model.app?.showProjects(space) }
             Button { model.app?.showGit(space) } label: {
                 Label(gitLabel,systemImage:"arrow.triangle.branch").lineLimit(1).truncationMode(.middle)
             }.help(L("Source Control")).frame(maxWidth:115)

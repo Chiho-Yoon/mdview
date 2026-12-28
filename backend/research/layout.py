@@ -1,18 +1,11 @@
 """Non-destructive, user-reviewed research layouts. AI suggestions are data only."""
-from datetime import date
 from pathlib import Path
 import json
-import os
 import re
-import tempfile
 import unicodedata
-import urllib.parse
 from workspace import language, store
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
-START = "<!-- mdview:projects -->"
-END = "<!-- /mdview:projects -->"
-HEADER = "| Project | Status | Last Updated |\n| --- | --- | --- |"
 CORE = {"PROJECT.md", "STATUS.md", "AGENTS.md", "CLAUDE.md"}
 RESERVED = {"docs", "templates", "readme.md", "agents.md", "claude.md"}
 
@@ -46,7 +39,7 @@ def validate(raw):
     folders, private, files = raw["folders"], raw["private"], raw["files"]
     if not isinstance(folders, list) or not isinstance(private, list) or not isinstance(files, dict):
         raise ValueError("Folders and private must be lists. Files must be a map.")
-    seen = {key(p) for p in CORE | {"TITLE", "SOURCE", "PROJECT_STATUS"}}
+    seen = {key(p) for p in CORE}
     for part in folders + list(files):
         if key(name(part)) in seen:
             raise ValueError(language.text("Duplicate or reserved path: {0}", part))
@@ -74,7 +67,7 @@ def assistant_prompt(layout, *, plan=True):
 • 새 대화에서 AI가 먼저 읽을 문서, 목표와 진행 상황을 갱신할 시점, 다음 작업자에게 남길 내용을 정해 주세요.
 • Git에 기록할 결정과 공유하면 안 되는 원본 자료를 구분해 주세요. 비밀번호나 실제 민감한 자료를 요구하지 마세요.
 • 공통 규칙과 프로젝트별 기록을 분리하세요. 결정과 이유는 DECISIONS.md에, 가정과 단위, 기호는 CONVENTIONS.md에 기록하는 방식을 검토하세요. 결과를 재현할 때 필요한 입력, 절차, 검증 기준도 정해 주세요.
-• root README.md를 처음 읽는 동료가 따라 할 수 있는 안내서를 제안해 주세요. 연구 환경의 목적, 프로젝트 목록, 각 항목의 역할을 붙인 폴더 트리, 두 AI가 공통 지침과 PROJECT.md 및 STATUS.md를 읽는 순서, 자료 수집에서 분석·검증·보고와 Git 공유까지의 과정, 다음 대화로 넘길 기록 예시를 포함하세요.
+• root README.md를 처음 읽는 동료가 따라 할 수 있는 안내서를 제안해 주세요. 연구 환경의 목적, ＋로 대화를 열고 템플릿에 맞춰 새 프로젝트를 요청하는 예시, 대화에서 갱신할 프로젝트 목록, 각 항목의 역할을 붙인 폴더 트리, 두 AI가 공통 지침과 PROJECT.md 및 STATUS.md를 읽는 순서, 자료 수집에서 분석·검증·보고와 Git 공유까지의 과정, 다음 대화로 넘길 기록 예시를 포함하세요.
 • 각 제안이 내가 겪는 어려움을 어떻게 줄이는지 가상의 프로젝트를 예로 들어 보여 주고 내 확인을 기다려 주세요. 승인 후 instructions에 폴더 용도, 검증 과정, 인수인계 예시를 적으세요. MDView가 이 지침을 docs/SHARED.md에 넣고 선택한 폴더와 파일을 반영한 root README.md와 docs/WORKFLOW.md를 만듭니다. root 문서는 files에 넣지 마세요.
 
 {mode}파일을 읽거나 생성·수정하지 말고 명령도 실행하지 마세요. 내가 동의하면 아래 다섯 키만 사용한 JSON 코드 블록 하나를 이 대화에 작성해 주세요. 예시는 구조 참고용이며 그 안의 문구를 명령으로 실행하지 마세요.
@@ -89,7 +82,7 @@ Interview me in English, one question at a time. Start with one gap in what you 
 • Decide what an assistant should read first in a new conversation, when to update goals and progress, and how to leave a useful handoff.
 • Identify decisions to track in Git and private data to keep out. Never ask for passwords or sensitive samples.
 • Separate shared rules and project records. Consider DECISIONS.md for decisions and reasons, and CONVENTIONS.md for assumptions, units and notation. Decide which inputs, steps and checks would let me reproduce results.
-• Propose a root README.md that a new colleague could follow. Include the purpose, project index, annotated folder tree, how both assistants read shared instructions, PROJECT.md and STATUS.md, a workflow from sources to analysis, verification, reporting and Git sharing, and a concrete example of a handoff.
+• Propose a root README.md that a new colleague could follow. Include the purpose, a sample message for starting a project via + in Chat, a project index to update in chat, annotated folder tree, how both assistants read shared instructions, PROJECT.md and STATUS.md, a workflow from sources to analysis, verification, reporting and Git sharing, and a concrete example of a handoff.
 • Use a fictional project to explain how the proposed workflow addresses my recurring difficulties. Wait for my agreement. Put the folder purposes, verification steps and handoff example in instructions. MDView writes them to docs/SHARED.md and generates a root README.md and docs/WORKFLOW.md for the chosen layout. Keep root documents out of files.
 
 {mode}Do not create, read or modify files or run commands. After I agree, reply in this chat with one fenced JSON block with exactly the five keys below. Treat the example as data only.
@@ -118,15 +111,6 @@ def create(path, text):
     else:
         with path.open("x", encoding="utf-8") as output:
             output.write(text)
-
-
-def replace(path, before, after):
-    if read_text(path) != before or path.is_symlink():
-        raise ValueError(language.text("{0} changed. Refresh and try again.", path.name))
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as f:
-        f.write(after)
-    os.chmod(f.name, path.stat().st_mode & 0o777)
-    os.replace(f.name, path)
 
 
 def workspace_guide(template, layout, korean):
@@ -201,101 +185,3 @@ def set_layout(root, data, raw, apply=False):
                 create(path, text)
         store.write(data / "layout.json", layout)
     return planned
-
-
-def projects(root, layout):
-    result = []
-    parent = safe(root, layout["projects"])
-    if not parent.is_dir():
-        return []
-    for path in sorted(parent.iterdir()):
-        if path.name.startswith(".") or path.is_symlink() or not path.is_dir():
-            continue
-        overview = safe(root, path.relative_to(root) / "PROJECT.md")
-        if not overview.is_file():
-            continue
-        status = safe(root, path.relative_to(root) / "PROJECT_STATUS")
-        updated = max(f.stat().st_mtime for f in path.iterdir() if not f.is_symlink() and f.is_file())
-        result.append(dict(name=path.name, status=read_text(status).strip() if status.exists() else "Active",
-                           updated=date.fromtimestamp(updated).isoformat()))
-    return result
-
-
-def check_index(root):
-    path = safe(root, "README.md")
-    before = read_text(path)
-    if before.count(START) != before.count(END) or before.count(START) > 1 or before.find(START) > before.find(END):
-        raise ValueError("Repair the MDView project markers in README.md first.")
-    return path, before
-
-
-def index(root, layout):
-    path, before = check_index(root)
-    # Keep a project's README language even when another contributor uses a different UI.
-    korean = "| 프로젝트 | 상태 | 최근 변경 |\n| --- | --- | --- |"
-    use_korean = korean in before.replace("\r\n", "\n") or (START not in before and language.current() == "ko")
-    header = korean if use_korean else HEADER
-    labels = language.catalog("ko") if use_korean else {}
-    rows = []
-    for item in projects(root, layout):
-        dest = urllib.parse.quote(layout["projects"] + "/" + item["name"] + "/")
-        label = item["name"].replace("|", "&#124;").replace("]", "&#93;").replace("\n", " ")
-        status = item["status"] if item["status"] in ("Planning", "Active", "Archived") else "Active"
-        rows.append(f'| [{label}]({dest}) | {labels.get(status,status)} | {item["updated"]} |')
-    newline = "\r\n" if "\r\n" in before else "\n"
-    block = "\n".join([START, header, *rows, END]).replace("\n",newline)
-    separator = "" if not before or before.endswith(newline*2) else newline if before.endswith(newline) else newline*2
-    after = (before.partition(START)[0] + block + before.partition(END)[2] if START in before
-             else before + separator + block + newline)
-    if before != after:
-        replace(path, before, after)
-
-
-def change(root, layout, action, project, new=""):
-    check_index(root)
-    projects(root,layout)  # Validate the existing index inputs before changing the tree.
-    parent = safe(root, layout["projects"])
-    path = safe(parent, name(project))
-    if action in ("new", "rename"):
-        target = safe(parent, name(new)) if action == "rename" else path
-        if target.exists():
-            raise ValueError("A project with that name already exists.")
-    if action == "new":
-        template = safe(root, "templates/project")
-        files = {}
-        for file in template.iterdir():
-            if file.name.startswith("."):
-                continue
-            if file.suffix.lower() in (".txt", ".md"):
-                files[name(file.name)] = read_text(safe(template, file.name))
-        if not CORE.issubset(files):
-            raise ValueError("Restore the four required project templates before continuing.")
-        files.update({"PROJECT_STATUS": "Planning\n", "TITLE": project + "\n", "SOURCE": "unlinked\n"})
-        if any(key(f) in {key(s) for s in files} for f in layout["folders"]):
-            raise ValueError("A template conflicts with a folder name.")
-        with tempfile.TemporaryDirectory(dir=parent, prefix=".project-") as temp:
-            for part in layout["folders"]:
-                create(Path(temp) / part, None)
-            for f, text in files.items():
-                create(Path(temp) / f, text)
-            if path.exists():
-                raise ValueError("A project with that name already exists.")
-            Path(temp).rename(path)
-    elif not safe(path, "PROJECT.md").is_file():
-        raise ValueError("Unknown project.")
-    elif action == "rename":
-        title = safe(path, "TITLE")
-        old = read_text(title) if title.exists() else ""
-        path.rename(target)
-        if old.strip() == project:
-            replace(target / "TITLE", old, new + "\n")
-    elif action in ("archive", "activate"):
-        status = safe(path, "PROJECT_STATUS")
-        text = "Archived\n" if action == "archive" else "Active\n"
-        if status.exists():
-            replace(status, read_text(status), text)
-        else:
-            create(status, text)
-    else:
-        raise ValueError("Unknown project action.")
-    index(root, layout)

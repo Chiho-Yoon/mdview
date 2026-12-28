@@ -4,10 +4,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from workspace import store, tools
+from workspace import design, store, tools
 from git import source
 from research import layout
 from documents import files
@@ -60,7 +59,12 @@ def perform(req):
     if op == "tool":
         return tools.action(req)
     if op == "default":
+        if req.get("designID"):
+            store.workspace(req["id"])
+            os.environ["MDVIEW_WORKSPACE"] = req["id"]
         store.configure(structure=layout.validate(req["layout"]))
+        if req.get("designID"):
+            design.finish(req["designID"])
         return {}
     if op in ("open", "reconnect"):
         return store.register(req["path"], req.get("id") if op == "reconnect" else None)
@@ -88,7 +92,7 @@ def perform(req):
     if op == "hideRecent":
         store.hide_recent(wid)
         return {}
-    entry = store.workspace(wid, trusted=op in ("git", "interviewSession"))
+    entry = store.workspace(wid, trusted=op in ("git", "interviewSession", "designSession"))
     os.environ["MDVIEW_WORKSPACE"] = wid
     data = store.data_for(wid)
     root = Path(entry["root"])
@@ -101,20 +105,10 @@ def perform(req):
         with store.locked(data / "source"):
             return source.action(root, req)
     with store.locked(data / "research"):
-        if op == "interviewSession":
-            provider = req.get("provider")
-            if provider not in ("codex","claude") or not store.connected(provider):
-                raise ValueError("Connect an assistant to start the interview.")
-            path = data / "interviews.json"
-            sessions = store.read(path, {})
-            history = sessions.setdefault(provider, [])
-            if req.get("restart") is True or not history:
-                sid = str(uuid.uuid4())
-                history.append(("c0de0001" if provider == "codex" else "00ab0001") + sid[8:])
-                store.write(path, sessions)
-            return dict(sid=history[-1])
+        if op in ("interviewSession", "designSession"):
+            return design.begin(req)
         current = store.read(data / "layout.json", None)
-        if op == "projects":
+        if op == "structure":
             candidate = None
             if not current:
                 try:
@@ -123,19 +117,18 @@ def perform(req):
                         candidate = layout.validate(layout.read_text(source_path))
                 except (ValueError, OSError, RuntimeError):
                     pass
-            return dict(structure=current, candidate=candidate, items=layout.projects(root, current) if current else [])
+            return dict(structure=current, candidate=candidate)
         if op in ("preview", "apply"):
             changes = layout.set_layout(root, data, req["layout"])
             if op == "apply":
                 if req.get("expected") != changes:
                     raise ValueError("The workspace changed. Preview the structure again.")
                 layout.set_layout(root, data, req["layout"], apply=True)
+                if req.get("designID"):
+                    design.finish(req["designID"])
             elif "Create  README.md" in changes:
                 return dict(changes=changes, readme=layout.contents(layout.validate(req["layout"]))["README.md"])
             return dict(changes=changes)
-        if op == "project" and current:
-            layout.change(root, layout.validate(current), req["action"], req["name"], req.get("newName", ""))
-            return {}
     raise ValueError("Set up the research workspace first.")
 
 

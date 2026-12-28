@@ -88,7 +88,7 @@ struct SettingsView: View {
                             }
                             Text(L("Send the prepared prompt, then choose Review Structure to save a new default. This leaves the current folder unchanged."))
                         }
-                        if let item = model.app?.current { Button(L("Manage {0}…",item.title)) { model.app?.showProjects(item) } }
+                        if let item = model.app?.current { Button(L("Workspace Structure…") + " — " + item.title) { model.app?.showResearch(item) } }
                     case "Workspaces":
                         Button(L("Open Folder…")) { model.app?.openFolder(nil) }
                         Text(L("Hiding a folder from Recents keeps its chats and preferences. Open it again to restore the entry."))
@@ -97,7 +97,7 @@ struct SettingsView: View {
                                 Text(item.root).textSelection(.enabled)
                                 HStack {
                                     Button(L("Open")) { model.open(path:item.root) }
-                                    Button(L("Projects…")) { model.app?.showProjects(item) }
+                                    Button(L("Research Setup…")) { model.app?.showResearch(item) }
                                     Button(L("Reconnect…")) {
                                         if let path = model.chooseFolder("Reconnect") { model.open(path:path,reconnect:item.id) }
                                     }
@@ -116,6 +116,8 @@ struct SettingsView: View {
                         Button(L("Test Notification")) { model.app?.testNotification(nil) }.disabled(!alerts)
                     case "Privacy & Storage":
                         Text(L("Chats and uploads are stored separately for each workspace. Use Chat List → Trash to restore or remove records. After 30 days, MDView removes its own trashed data. External CLI files stay under the CLI’s control."))
+                        Text(L("Codex uses your CLI login and keeps new local chats separate from the desktop app. Earlier shared chats are read-only here."))
+                        Text(L("Template design chats stay out of Chat List and Trash. Applying or saving the design deletes its temporary chats and attachments."))
                         ForEach(model.recent) { item in
                             LabeledContent(item.title) {
                                 Text(usage[item.id] ?? "—")

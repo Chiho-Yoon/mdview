@@ -1,5 +1,6 @@
 (function(){
   var cfg = __CONFIG__;
+  window.mdviewDesignID = cfg.design ? cfg.sid : "";
   var provider = cfg.codex ? "Codex" : "Claude";
   function $(id){ return document.getElementById(id); }
   var log = $("chat-log"), input = $("chat-input"), sendBtn = $("chat-send"), stopBtn = $("chat-stop"),
@@ -672,6 +673,7 @@
   function post(body, again){
     if (cfg.trashed) return Promise.resolve({ok:false, error:"trashed"});
     if (cfg.interview && (body.kind === "user" || body.kind === "mode")) body.mode = "plan";
+    if (cfg.design) body.design = true;
     body.dir = cfg.dir;
     body.connection = cfg.connection;
     return fetch(cfg.send, { method: "POST",
@@ -811,7 +813,7 @@
   } catch (e) {}
   if (cfg.codex && !modelEl.options.length) modelEl.hidden = true;
   modelEl.addEventListener("change", function(){
-    try { localStorage.setItem(MODEL_KEY + "-" + cfg.sid, modelEl.value); if (!cfg.codex) localStorage.setItem(MODEL_KEY, modelEl.value); } catch (e) {}
+    try { localStorage.setItem(MODEL_KEY + "-" + cfg.sid, modelEl.value); if (!cfg.codex && !cfg.design) localStorage.setItem(MODEL_KEY, modelEl.value); } catch (e) {}
   });
   var tuning = {};
   function bindPanel(btn, panel, focusTarget) {
@@ -1126,6 +1128,8 @@
         showTrashNotice();
       } else if (j.error === "account_changed") {
         status(ui("The connection changed. Copy your draft, check the account in Welcome and reopen this chat."));
+      } else if (j.error === "design_finished") {
+        status(ui("This design is complete. Use + to start a new chat."));
       } else if (j.error === "interview_started") {
         status(ui("This interview has already started. Reopen it to continue. No duplicate was sent."));
       } else if (j.error === "previous_account") {
@@ -1301,8 +1305,9 @@
         .forEach(control => control.disabled = true);
       return;
     }
+    if (j.recap) banner.appendChild(el("div", "banner", ui("Your next reply will include recent text from this design so Claude can continue.")));
     if (j.archived) {
-      banner.appendChild(el("div", "banner", ui("Saved conversation. The original CLI session is unavailable. Start a new chat to continue.")));
+      banner.appendChild(el("div", "banner", j.legacy ? ui("This older chat is read-only. Use + to start a new chat with separate Codex history.") : ui("Saved conversation. The original CLI session is unavailable. Start a new chat to continue.")));
       input.disabled = sendBtn.disabled = true;
       cfg.trashed = true;
       return;

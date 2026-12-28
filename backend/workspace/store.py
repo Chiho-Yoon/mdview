@@ -21,8 +21,8 @@ def local_dir(path):
 
 
 @contextlib.contextmanager
-def locked(path):
-    with (local_dir(path) / ".lock").open("a") as handle:
+def locked(path, filename=".lock"):
+    with (local_dir(path) / filename).open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
 
@@ -128,8 +128,23 @@ def state():
 
 
 def is_interview(sid):
-    # Even after starting over, an earlier interview opened from history is Plan-only.
-    return any(sid in history for history in read(state() / "interviews.json", {}).values())
+    sessions = read(state() / "interviews.json", {})
+    return any(sid in sessions.get(provider, []) for provider in ("codex", "claude"))
+
+
+def chat_preference_owner(key):
+    # Shared model defaults have no suffix. Chat mode, model and effort belong
+    # only to the view that is opening the corresponding conversation.
+    match = re.match(r"mdview-(?:chat-mode|chat-model-(?:Codex|Claude)|tuning)-([0-9a-f-]{36})(?:-|$)", key)
+    return match[1] if match else ""
+
+
+def design_ids():
+    return {sid for history in read(state() / "interviews.json", {}).values() for sid in history}
+
+
+def pending_design(sid):
+    return sid in read(state() / "interviews.json", {}).get("pending", [])
 
 
 def connected(name):

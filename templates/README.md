@@ -4,14 +4,23 @@ Keep the goals, evidence and progress of related projects in one folder. Claude 
 
 [Shared instructions](docs/SHARED.md) · [Daily workflow](docs/WORKFLOW.md) · [Handoff checklist](docs/HANDOFF.md) · [Project templates](templates/project/)
 
+## Start your first project
+
+1. In **Chat List**, click **+** beside Codex or Claude. If you haven’t connected an assistant yet, the button opens setup.
+2. Try this message with your own project name and goal. If you are unsure of the goal, ask the assistant to help you clarify it first.
+
+> Start a project called “Field comparison” to compare two observation methods. Use this workspace’s template, write down the next step and update the README index.
+
+The assistant uses the [folder layout](templates/structure.json) and [project templates](templates/project/) to create `{{collection}}/Field comparison/`. It should ask first if that name is taken.
+
+3. Creating files requires permission. If Codex is in **Read only**, review the proposed changes before selecting **Workspace write**. In Claude’s **Manual** mode, review each requested change before approving it.
+
 ## Project index
 
-In MDView, enter a name in **Projects** and choose **Create Project**. Your new folder appears under `{{collection}}/`. Creating, renaming or changing a project's status updates the table. Keep your own notes outside the table.
+When names or progress change, ask your assistant to update the table below.
 
-<!-- mdview:projects -->
 | Project | Status | Last Updated |
 | --- | --- | --- |
-<!-- /mdview:projects -->
 
 ## Folder structure
 
@@ -32,9 +41,6 @@ root/
 │   └── project/             Documents copied to new projects
 └── {{collection}}/
     └── <name>/
-        ├── TITLE            Project name
-        ├── PROJECT_STATUS   Planning, Active or Archived
-        ├── SOURCE           Initial external source link status
         ├── AGENTS.md        Project instructions for Codex
         ├── CLAUDE.md        Project instructions for Claude Code
         ├── PROJECT.md       Research question, references and validation criteria
@@ -69,7 +75,7 @@ Follow the [handoff checklist](docs/HANDOFF.md) and update `STATUS.md`. Include 
 
 | Task | Where to start | What to record |
 | --- | --- | --- |
-| Start a study | Name the project in **Projects** and open its folder. | Write the question and success criteria in `PROJECT.md`. |
+| Start a study | Click **+** and describe the name and goal in chat. | Write the question and success criteria in `PROJECT.md`. |
 | Continue previous work | Start a new chat in the project folder. | Check the next action in `STATUS.md` and add what you verified. |
 | Share a change | Select the relevant changes in **Git** and commit them. | State what changed and why in the commit message. |
 
@@ -79,4 +85,4 @@ Reading and editing documents works without an AI account or Git. Connect an ass
 
 ## Customize the workspace
 
-Edit [templates/project/](templates/project/) to change documents copied to new projects. Review this folder in **Projects → Workspace Structure**. Use **Settings → Research** to change or reset the default for future workspaces. Existing projects keep their files.
+Edit [templates/project/](templates/project/) to change documents copied to new projects. Review this folder in **Settings → Research → Workspace Structure**. Use **Settings → Research** to change or reset the default for future workspaces. Existing projects keep their files.

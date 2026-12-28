@@ -25,7 +25,7 @@ ARCHIVES = {
     "arm64": ("aarch64", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
     "x86_64": ("x86_64", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995")
 }
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 NAME = "MDView Public"
 BUNDLE_ID = "org.mdview.workspace"
 DOCK_PLUGIN = "MDView.docktileplugin"
@@ -166,7 +166,7 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     dock_plugin(contents, arch, identity)
     notification_sound(files/"Bubble.wav")
     info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable="MDView",CFBundleIconFile="MDView.icns",
-                CFBundleIdentifier=BUNDLE_ID,CFBundlePackageType="APPL",CFBundleVersion="50",
+                CFBundleIdentifier=BUNDLE_ID,CFBundlePackageType="APPL",CFBundleVersion="60",
                 NSDockTilePlugIn=DOCK_PLUGIN,
                 CFBundleShortVersionString=VERSION,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True,
                 CFBundleDevelopmentRegion="en",CFBundleLocalizations=["en","ko"],

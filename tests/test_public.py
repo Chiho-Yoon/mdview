@@ -155,7 +155,7 @@ class ResearchTests(Isolated):
         expected = self.call("preview",layout=raw)["changes"]
         self.call("apply",layout=raw,expected=expected)
 
-    def test_project_lifecycle(self):
+    def test_research_layout_leaves_project_creation_to_chat(self):
         readme = self.root/"README.md"
         readme.write_text("# Preserve me\n")
         expected = self.call("preview",layout=layout.builtin())["changes"]
@@ -163,20 +163,12 @@ class ResearchTests(Isolated):
         self.assertEqual(list(self.root.iterdir()),[readme])
         self.apply()
         self.assertEqual(readme.read_text(),"# Preserve me\n")
-        self.call("project",name="Study A",action="new")
-        self.call("project",name="Study A",newName="실험 1",action="rename")
-        self.call("project",name="실험 1",action="archive")
-        records = self.call("projects")["items"]
-        self.assertEqual(records[0]["status"],"Archived")
-        self.assertIn("# Preserve me",readme.read_text())
-        self.assertIn("Archived",readme.read_text())
-        self.assertEqual(readme.read_text().count(layout.START),1)
-        self.assertTrue((self.root/"projects/실험 1/manuscript").is_dir())
+        self.assertEqual(list((self.root/"projects").iterdir()), [])
+        self.assertTrue((self.root/"templates/project/PROJECT.md").is_file())
         self.assertIn("outputs/",(self.root/".gitignore").read_text())
-        self.call("project",name="실험 1",action="activate")
-        self.assertEqual(self.call("projects")["items"][0]["status"],"Active")
         with self.assertRaises(ValueError):
-            self.call("project",name="실험 1",action="new")
+            self.call("project",name="Study A",action="new")
+        self.assertEqual(readme.read_text(),"# Preserve me\n")
 
     def test_custom_and_reset(self):
         structure = dict(layout.builtin(),projects="Studies",folders=["Drafts","Figures"],
@@ -186,10 +178,10 @@ class ResearchTests(Isolated):
         self.assertEqual(list(self.root.iterdir()),[])
         self.apply(structure)
         self.call("default",layout=layout.builtin())
-        self.assertEqual(self.call("projects")["structure"],structure)
-        self.call("project",name="A",action="new")
-        self.assertEqual((self.root/"Studies/A/Notes.md").read_text(),"Custom\n")
-        self.assertTrue((self.root/"Studies/A/Figures").is_dir())
+        self.assertEqual(self.call("structure")["structure"],structure)
+        self.assertEqual((self.root/"templates/project/Notes.md").read_text(),"Custom\n")
+        self.assertEqual(list((self.root/"Studies").iterdir()), [])
+        self.assertIn("Studies/Field comparison/",(self.root/"README.md").read_text())
         self.assertIn("Always document units.",(self.root/"docs/SHARED.md").read_text())
 
     def test_readme_preserves_existing_bytes(self):
@@ -197,13 +189,9 @@ class ResearchTests(Isolated):
         path = self.root/"README.md"
         path.write_bytes(original)
         self.apply()
-        self.call("project",name="A",action="new")
-        self.assertTrue(path.read_bytes().startswith(original+layout.START.encode()+b"\r\n"))
-        with path.open("ab") as out:
-            out.write(b"  After the table  \r\n")
-        self.call("project",name="A",action="archive")
-        self.assertTrue(path.read_bytes().startswith(original))
-        self.assertTrue(path.read_bytes().endswith(b"  After the table  \r\n"))
+        self.assertEqual(path.read_bytes(),original)
+        self.apply()
+        self.assertEqual(path.read_bytes(),original)
 
     def test_conflicts_and_unsafe_proposals(self):
         standard = layout.builtin()
@@ -226,14 +214,12 @@ class ResearchTests(Isolated):
         templates.mkdir()
         structure = dict(layout.builtin(),projects="My Studies")
         (templates/"structure.json").write_text(json.dumps(structure))
-        listing = self.call("projects")
+        listing = self.call("structure")
         self.assertEqual(listing["candidate"],structure)
         self.assertIsNone(listing["structure"])
         self.assertEqual(list(self.root.iterdir()),[templates])
         self.apply(structure)
-        (self.root/"README.md").write_text("User text\n"+layout.START+"\n")
-        with self.assertRaisesRegex(ValueError,"markers"):
-            self.call("project",name="A",action="new")
+        self.assertEqual(self.call("structure")["structure"], structure)
         self.assertFalse((self.root/"My Studies/A").exists())
 
 
@@ -437,8 +423,8 @@ class GitTests(Isolated):
         (self.root/".gitignore").write_text("# Keep user content\n")
         preview = self.call("preview",layout=structure)
         self.call("apply",layout=structure,expected=preview["changes"])
-        self.call("project",name="A",action="new")
         f = self.root/"projects/A/data/sample.dat"
+        f.parent.mkdir(parents=True)
         with f.open("wb") as out:
             out.truncate(11000000)
         item = self.do("review",paths=["projects/A/data/sample.dat"])["items"][0]

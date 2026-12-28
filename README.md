@@ -40,6 +40,7 @@ Welcome shows each assistant's connection status and the name or email its CLI m
 
 Open **Settings → Advanced** to choose a custom CLI. If a Terminal window is still open, finish the prompts there. **Stop Waiting** only stops MDView's status checks. Complete or cancel the actual login in Terminal. MDView never asks you to enter a password or token into a chat.
 
+- MDView keeps new Codex threads in a separate local home for each workspace. Earlier threads created with the desktop profile remain readable in MDView. Start a new chat to continue with isolated storage. Existing entries in the desktop app are left untouched. This separation concerns local history. The provider still receives messages you send.
 - Codex uses the [app-server protocol](https://developers.openai.com/codex/app-server/). New conversations default to Read Only. Model, effort, speed and permission controls use the CLI's capabilities. Full Access requires explicit confirmation and can affect files outside the workspace.
 - Claude Code runs as the unmodified official CLI with Manual permissions by default. Users authenticate and pay their own provider directly. Review [Anthropic's terms for integrations](https://code.claude.com/docs/en/legal-and-compliance) before distributing an integration.
 - Choose the **+** button with the OpenAI or Claude mark in the current directory. Use Plan mode to discuss steps, answer question cards and review approvals. Drop files into the composer or paste an image. Usage estimates and the running horse reflect data available from the CLI.
@@ -59,15 +60,17 @@ The first connection and live chats use the chosen service. Check the provider's
 3. Review and edit the full message. **Start Interview** sends exactly that text as the first chat message in this window. Nothing from the questionnaire is sent before you start. You can expand **Interview prompt** in the conversation to see what you sent.
 4. Answer the follow-up questions one at a time. Ask for changes or choose **Review Structure** to check the proposed folders, shared instructions and files. **Apply Structure** writes the new files. You can also save the design as your default.
 
-Use **Design Later** to open the workspace. Return to the interview through **Projects → Template Interview** in the unconfigured workspace. **New Interview** starts over with the selected assistant and keeps the previous conversation in Chat List.
+Use **Design Later** to open the workspace. **File → Research Setup → Template Interview** reopens an unfinished interview. Design conversations stay out of Chat List and Trash. Applying the structure or saving the design as a default removes the temporary design records, including earlier attempts in the same wizard. Copy any discussion you want to keep before finishing.
 
-The direct **New Workspace → Research** route and **Projects** also offer the original choices.
+After setup, click **+** beside an assistant in Chat List. Try “Start a project called Field comparison using this workspace’s template. I want to compare two observation methods. Write down what to do next and add it to the README.” Review the files and permissions before allowing edits. Codex needs **Workspace write** to create files. You can also create the folders and documents by hand.
+
+The direct **New Workspace → Research** route and **File → Research Setup** also offer the original choices.
 
 - **Standard research template** starts with shared instructions, handoffs, a projects folder, project goals and progress, manuscript, reports, scripts, data and outputs. New ignore files exclude data and outputs. Create projects when you are ready.
 - **Design in Plan mode** and **Design in Chat** open an editable prompt. Send it when ready. The assistant first asks how you work. When it proposes a fenced JSON layout, choose **Review Structure** in the title bar. If you reopened the conversation, use **File → Review Research Structure in Chat**.
 - **My saved structure** appears when you have saved your own default. Choose **Settings → Research** to edit folders, Git exclusions or shared guidance, design a new default with an assistant, or **Reset to Standard**. Changes to a default apply to future workspaces. The JSON tab also accepts extra Markdown or text templates.
 
-Review the file list before applying. Existing files and folders are kept. A file where a folder is needed, or a symbolic link in the planned path, stops setup. Review existing ignore rules and templates yourself. Project creation, rename, activation and archival maintain a marked table in the root README. Archiving preserves the project folder. Edit the Markdown files in `templates/project/` to change the starting documents for subsequent projects.
+Review the file list before applying. Existing files and folders are kept. A file where a folder is needed, or a symbolic link in the planned path, stops setup. Review existing ignore rules and templates yourself. Ask your assistant to update the project index in the root README when a name or status changes. Edit the Markdown files in `templates/project/` to change the starting documents for subsequent projects.
 
 ## Source Control
 
@@ -92,7 +95,7 @@ Build products live under `dist/arm64/`. The smoke test creates isolated tempora
 
 ## Source map
 
-- `macos/` contains the AppKit window coordinator, SwiftUI setup, settings, Git and Projects panels and the WebKit integration.
+- `macos/` contains the AppKit window coordinator, SwiftUI setup, settings, Git and research setup panels and the WebKit integration.
 - `backend/command.py` is the native control interface. `backend/server/` serves one authenticated loopback origin per workspace. The workspace, document, Git, research and chat services share the same workspace identity checks.
 - `frontend/` holds the viewer, editor, chat, split panes and offline assets. `templates/` holds the standard research structure.
 - `scripts/` contains build, audit and release tools. `tests/` uses generated folders, mock assistants and local Git remotes.
