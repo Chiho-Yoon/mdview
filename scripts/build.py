@@ -55,8 +55,8 @@ def runtime(folder, arch):
     if not archive.exists():
         url = ("https://github.com/astral-sh/python-build-standalone/releases/download/20261215/"
                f"cpython-3.12.16%2B20261215-{cpu}-apple-darwin-install_only_stripped.tar.gz")
-        with tempfile.TemporaryDirectory(dir=BUILD) as folder:
-            new = Path(folder)/"download"
+        with tempfile.TemporaryDirectory(dir=BUILD) as download_dir:
+            new = Path(download_dir)/"download"
             run("/usr/bin/curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
                 "--max-time", "300", "--output", new, url)
             with new.open("rb") as stream:

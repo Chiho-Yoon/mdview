@@ -1,7 +1,10 @@
 """Distribution gates run with temporary files and mocked external commands."""
+import hashlib
+import io
 import os
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,6 +15,33 @@ from scripts import audit, build, release
 
 
 class DistributionTests(unittest.TestCase):
+    def test_runtime_fresh_download_and_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            contents = b"sample-interpreter"
+            buffer = io.BytesIO()
+            with tarfile.open(fileobj=buffer,mode="w:gz") as archive:
+                executable = tarfile.TarInfo("python/bin/python3.12")
+                executable.size = len(contents)
+                executable.mode = 0o755
+                archive.addfile(executable,io.BytesIO(contents))
+            payload = buffer.getvalue()
+            def download(*args):
+                args[args.index("--output")+1].write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            with patch.object(build,"BUILD",root), patch.object(build,"run",side_effect=download) as curl, \
+                 patch.dict(build.ARCHIVES,{"arm64":("aarch64",digest)}):
+                for dest in (root/"first build",root/"rebuild"):
+                    build.runtime(dest,"arm64")
+                    python = dest/"bin/python3.12"
+                    self.assertEqual(python.read_bytes(),contents)
+                    self.assertTrue(python.stat().st_mode & 0o111)
+                curl.assert_called_once()
+                (root/"python-arm64.tar.gz").write_bytes(b"invalid cache")
+                with self.assertRaisesRegex(SystemExit,"cached download"):
+                    build.runtime(root/"invalid","arm64")
+                self.assertFalse((root/"invalid").exists())
+
     def test_bundle_allowlist(self):
         included = set(p.relative_to(audit.ROOT).as_posix() for p in audit.resources())
         for path in ("frontend/vendor/marked.min.js","frontend/vendor/purify.min.js",

@@ -76,7 +76,10 @@ def head(root):
 
 
 def branch(root):
-    return line(root, "symbolic-ref", "-q", "--short", "HEAD", allow=(0, 1))
+    # Git's --short can report heads/main if a tag named main also exists.
+    # Strip the exact namespace so pull and push use the selected branch.
+    ref = line(root, "symbolic-ref", "-q", "HEAD", allow=(0, 1))
+    return ref.removeprefix("refs/heads/") if ref.startswith("refs/heads/") else ""
 
 
 def origin(root, push=False):
@@ -142,7 +145,7 @@ def status(root):
     except ValueError:
         url = "Check the origin URL"
     return dict(repository=True, branch=branch(root), remote=url, changes=changes(root),
-                branches=line(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/").splitlines(),
+                branches=line(root, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/").splitlines(),
                 author=line(root, "config", "user.name", allow=(0, 1)),
                 email=line(root, "config", "user.email", allow=(0, 1)))
 
@@ -234,8 +237,8 @@ def outgoing(root):
     if not url:
         raise ValueError("Add a remote first.")
     destination = "refs/heads/" + ref
-    remote = line(root, "ls-remote", "--heads", "--", url, destination).split()
-    remote_id = remote[0] if remote else ""
+    remote = line(root, "ls-remote", "--heads", "--", url, destination).splitlines()
+    remote_id = next((row.partition("\t")[0] for row in remote if row.partition("\t")[2] == destination), "")
     if remote_id:
         git(root, "fetch", "--no-tags", "--no-recurse-submodules", "--", url, destination)
         if line(root, "merge-base", head(root), remote_id, allow=(0, 1)) != remote_id:
@@ -306,9 +309,10 @@ def action(root, req):
         if op == "fetch":
             git(root, "fetch", "--no-recurse-submodules", "origin")
         else:
-            if not branch(root) or changes(root):
+            active = branch(root)
+            if not active or changes(root):
                 raise ValueError("Check out a branch and finish local changes before pulling.")
-            git(root, "pull", "--no-rebase", "--ff-only", "--no-recurse-submodules", "origin", branch(root))
+            git(root, "pull", "--no-rebase", "--ff-only", "--no-recurse-submodules", "origin", "refs/heads/" + active)
     elif op != "status":
         raise ValueError("Unknown Git command.")
     return status(root)

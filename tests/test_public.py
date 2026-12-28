@@ -372,6 +372,17 @@ class GitTests(Isolated):
             with self.assertRaises(ValueError):
                 self.do("remote",url=invalid)
 
+    def test_branch_and_tag_share_name(self):
+        (self.root/"draft.md").write_text("example")
+        self.commit("draft.md")
+        self.local("tag","main")
+        self.assertEqual(self.do("status")["branches"],["main"])
+        self.assertEqual(self.do("summary")["branch"],"main")
+        self.do("branch",branch="draft")
+        self.assertEqual(self.do("switch",branch="main")["branch"],"main")
+        self.local("switch","--detach","HEAD")
+        self.assertEqual(self.do("summary")["branch"],"")
+
     def test_staged_delete_and_failed_commit(self):
         (self.root/"remove.md").write_text("old")
         self.commit("remove.md")
@@ -456,10 +467,12 @@ class GitTests(Isolated):
         source.git(self.temp,"init","--bare","-b","main",str(remote))
         (self.root/"file").write_text("start")
         self.commit("file")
+        self.local("tag","main")
         self.do("remote",url=url)
         with patch.object(source,"environment",return_value=original),patch.object(source,"origin",return_value=url):
             outgoing=self.do("outgoing")
             self.assertEqual(len(outgoing["commits"]),1)
+            self.assertEqual(outgoing["branch"],"main")
             self.do("push",ticket=outgoing["ticket"])
             self.assertEqual(self.do("outgoing")["commits"],[])
             clone = self.temp/"clone"
