@@ -20,7 +20,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from workspace import store
+from workspace import store, language
+from workspace.language import text as tr
 from research.layout import assistant_prompt, builtin
 from documents.files import EDIT_EXT, resolve, asset, save
 
@@ -208,6 +209,7 @@ def nav_row(name, is_dir, size, mtime, href=None, current=False):
 # Runs in the browser (also used by the node test). Math is tokenized before Markdown
 # emphasis, so underscores and backslashes inside it stay intact; code spans stay literal.
 RENDER_JS = script("render")
+INTERFACE_JS = script("interface")
 
 
 class PageKeys:
@@ -338,6 +340,7 @@ def remaining_usage(root, startup=None):
 
     now = time.time()
     result = {"codex": {}, "claude": {}}
+    settings = store.settings()
     codex = load("codex-limits.json") or previous_codex_limits(root)
     claude = load("limits.json")
     for provider, records in (("codex", [codex]), ("claude", [startup, *claude.values()])):
@@ -354,7 +357,7 @@ def remaining_usage(root, startup=None):
                         if (k == prefix or (field == "r" and k.startswith("seven_day_")))
                         and type(v) in (int, float) and 0 <= v <= 1]
                 at, reset = record.get("at", 0), record.get(field)
-                if used and type(at) in (float, int) and 0 <= at < now + 60:
+                if used and type(at) in (float, int) and settings.get(provider + "ChangedAt", 0) <= at < now + 60:
                     candidates.append((at, max(used), reset))
             if not candidates:
                 continue
@@ -440,7 +443,9 @@ class Handler(BaseHTTPRequestHandler):
     def storage(self, nonce):
         saved = json.dumps(store.read(store.state() / "preferences.json", {})).replace("<", r"\u003c")
         code = script("preferences").replace("__TOKEN__", json.dumps(self.sync.token)).replace("__SAVED__", saved)
-        return f'<script nonce="{nonce}">{code}</script>'
+        messages = json.dumps(language.catalog(language.current()), ensure_ascii=False).replace("<", r"\u003c")
+        return (f'<script nonce="{nonce}">window.mdviewStrings={messages};\n'
+                f'{INTERFACE_JS}\n{code}</script>')
 
     def send_page(self, title, nav, crumbs, content, script="", plain_script="", embed=False, code=200):
         nonce = secrets.token_urlsafe(16)
@@ -483,11 +488,11 @@ class Handler(BaseHTTPRequestHandler):
             libs += f'<script nonce="{nonce}">{PAGE_JS}</script>'
         inner = f'<main><div class="crumbs">{crumbs}</div>{content}</main>'
         page = (
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            f'<!doctype html><html lang="{language.current()}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{html.escape(title)}</title><style>{CSS}</style>{self.storage(nonce)}{early}</head>"
             + (f'<body class="embed">{inner}' if embed else f'<body><div class="wrap"><nav{nav_class}>{nav}</nav>{NAV_BAR}{inner}</div>')
-            + f"{libs}</body></html>"
+            + f'<script nonce="{nonce}">translateControls()</script>{libs}</body></html>'
         )
         self.send_bytes(page.encode(), "text/html; charset=utf-8", code=code, csp=csp)
 
@@ -546,7 +551,7 @@ class Handler(BaseHTTPRequestHandler):
         script = ("(function(){var b=document.getElementById('missing-back');"
                   "if(b&&history.length>1){b.hidden=false;"
                   "b.addEventListener('click',function(e){e.preventDefault();history.back();});}})();")
-        self.send_page("Not found", self.nav(near_full), self.crumbs(near_rel) if near_rel else '<a href="/">root</a>',
+        self.send_page(tr("Not found"), self.nav(near_full), self.crumbs(near_rel) if near_rel else f'<a href="/">{tr("root")}</a>',
                        body, plain_script=script, code=404)
 
     # ---------- page parts ----------
@@ -567,25 +572,26 @@ class Handler(BaseHTTPRequestHandler):
         items.sort()
         return items
 
-    def nav(self, directory, current=""):
+    def nav(self, directory, current="", items=None):
         rel = os.path.relpath(directory, self.root)
         rel = "" if rel == "." else rel
         out = [nav_up(rel)]
-        items = self.listing(directory)
+        if items is None:
+            items = self.listing(directory)
         if items:
             out.append(NAV_HEAD)
         for _, _, name, is_dir, size, mtime in items[:MAX_LIST]:
             href = url_of(os.path.join(rel, name)) + ("/" if is_dir else "")
             out.append(nav_row(name, is_dir, size, mtime, href, name == current))
         if len(items) > MAX_LIST:
-            out.append(f'<div class="note">{len(items) - MAX_LIST} more</div>')
+            out.append(f'<div class="note">{tr("{0} more",len(items) - MAX_LIST)}</div>')
         if not items:
             out.append('<div class="note">Empty</div>')
         return "".join(out)
 
     def crumbs(self, rel):
         parts = [p for p in rel.split(os.sep) if p]
-        out = ['<a href="/">root</a>']
+        out = [f'<a href="/">{tr("root")}</a>']
         for i, part in enumerate(parts):
             sub = os.sep.join(parts[: i + 1])
             is_last = i == len(parts) - 1
@@ -615,10 +621,10 @@ class Handler(BaseHTTPRequestHandler):
             "dark.media='(prefers-color-scheme: dark)';dark.srcset=url.href;"
             "img.replaceWith(picture);picture.append(dark,img);"
             "});}"
-            "catch(e){el.innerHTML='<p class=\"error\">Rendering failed</p>';"
+            "catch(e){el.innerHTML='<p class=\"error\"></p>';el.firstChild.textContent=ui('Rendering failed');"
             "var p=document.createElement('pre');p.textContent=src;el.appendChild(p);}"
         )
-        return '<article id="md">Loading…</article>', script
+        return f'<article id="md">{tr("Loading…")}</article>', script
 
     # ---------- chat ----------
     @classmethod
@@ -717,8 +723,9 @@ class Handler(BaseHTTPRequestHandler):
         text = query.get("p", [""])[0][:1000]
         location = self.open_location(text, query.get("dir", [""])[0])
         if location is None:
-            return self.send_page("Not found", "", "", "<article><p>No file or folder of the repository matches "
-                                  f"<code>{html.escape(text)}</code>.</p></article>")
+            return self.send_page(tr("Not found"), "", "",
+                                  f'<article><p>{tr("No file or folder in this workspace matches that path.")} '
+                                  f'<code>{html.escape(text)}</code></p></article>')
         self.send_response(302)
         self.send_header("Location", location)
         self.send_header("Content-Length", "0")
@@ -801,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
         csp = (f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; frame-src 'self'; connect-src 'self'; "
                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         page = (
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            f'<!doctype html><html lang="{language.current()}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>Chat · {html.escape(rel or 'root')}</title><style>{CSS}</style>{self.storage(nonce)}</head><body class=\"splitpage\">"
             '<nav id="m-tabs"><button data-m="files">Files</button><button data-m="doc">Doc</button>'
@@ -817,7 +824,7 @@ class Handler(BaseHTTPRequestHandler):
             '<button id="split-up" hidden title="Chats of the folder above">↑ Up</button>'
             f'{buttons}<button id="split-list">{LIST_ICON}<span>Chat List</span></button></div>'
             f'<iframe id="chat-frame" {source}data-pane="{html.escape(pane)}" title="Chat"></iframe></div></div>'
-            f'{popup}<script nonce="{nonce}">{script}</script></body></html>'
+            f'{popup}<script nonce="{nonce}">translateControls();\n{script}</script></body></html>'
         )
         self.send_bytes(page.encode(), "text/html; charset=utf-8", csp=csp)
 
@@ -828,8 +835,8 @@ class Handler(BaseHTTPRequestHandler):
         directory = rel.replace(os.sep, "/")
         answer = self.chat_rpc({"op": "list", "dir": directory, "trash": trash})
         link = CHATS_PATH + "?" + urllib.parse.urlencode({"dir": directory})
-        heading = "Trash" if trash else "Chat List"
-        head = f'<div id="chat-title">{heading} · {html.escape(rel or "root")}</div>'
+        heading = tr("Trash" if trash else "Chat List")
+        head = f'<div id="chat-title">{heading} · {html.escape(rel or tr("root"))}</div>'
         head += '<div class="chat-actions chat-toolbar">'
         if trash:
             head += f'<a href="{html.escape(link)}">‹ Chat List</a>'
@@ -845,14 +852,14 @@ class Handler(BaseHTTPRequestHandler):
         if answer and answer.get("ok"):
             names = ("All", "Codex", "Claude")
             filters = "".join(f'<button data-filter="{name}">{name}</button>' for name in names)
-            options = "".join(f'<option>{name}</option>' for name in names)
+            options = "".join(f'<option value="{name}">{name}</option>' for name in names)
             head += (f'<div class="chat-filters" role="group" aria-label="Filter chats">{filters}</div>'
                      f'<select class="chat-filter-select" aria-label="Filter chats">{options}</select>')
         if not trash:
             head += f'<a class="trash-link" href="{html.escape(link)}&amp;trash=1">Trash</a>'
         head += '</div>'
         if not answer or not answer.get("ok"):
-            body = "<p>Could not load local chats. Reopen the workspace or check its location in Settings.</p>"
+            body = "<p>" + tr("Could not load local chats. Reopen the workspace or check its location in Settings.") + "</p>"
         else:
             if trash:
                 head += ('<div class="trash-summary">MDView records expire after 30 days. CLI originals are retained.'
@@ -868,12 +875,12 @@ class Handler(BaseHTTPRequestHandler):
                     stamp = f' data-stamp="{float(s["stamp"])}"'
                     seconds = s["expires"] - time.time()
                     days = math.ceil(seconds / 86400)
-                    expiry = ("Deletion paused" if seconds <= 0 else "Deletes in less than a day" if seconds < 86400
-                              else f'Deletes in {days} day{"s" if days != 1 else ""}')
+                    expiry = (tr("Deletion paused") if seconds <= 0 else tr("Deletes in less than a day") if seconds < 86400
+                              else tr("Deletes in {0} day" if days == 1 else "Deletes in {0} days",days))
                     expiry_html = f'<span class="chat-expiry">· {expiry}</span>'
                 info = (f'<span class="provider {provider.lower()}" role="img" aria-label="{provider}" title="{provider}"></span>'
                         f'<span class="chat-name">{html.escape(s["title"])}</span>'
-                        f'<div class="meta"><span class="chat-details">{when} · {s["count"]} messages</span>{expiry_html}</div>')
+                        f'<div class="meta"><span class="chat-details">{when} · {tr("{0} messages",s["count"])}</span>{expiry_html}</div>')
                 if trash:
                     action = ('<div class="trash-buttons"><button data-action="restore">Restore</button>'
                               '<button data-action="purge">Delete</button></div>')
@@ -927,10 +934,12 @@ class Handler(BaseHTTPRequestHandler):
         provider = "codex" if is_codex else "claude"
         allowed = store.connected(provider)
         defaults = dict(defaultMode=prefs.get(provider + "Mode", "read-only" if is_codex else "manual"),
-                        defaultModel=prefs.get(provider + "Model", ""), connected=allowed)
+                        defaultModel=prefs.get(provider + "Model", ""), connected=allowed,
+                        connection=prefs.get(provider + "ChangedAt", 0))
         if query.get("setup", [""])[0] in ("plan", "chat"):
             defaults["defaultMode"] = "plan" if query["setup"][0] == "plan" else ("read-only" if is_codex else "manual")
             defaults["starter"] = assistant_prompt(prefs.get("structure", builtin()))
+            defaults["pasteInterview"] = query.get("paste") == ["1"]
         model_menu = codex_options(controls, defaults) if is_codex and allowed else ""
         spinner = '<span id="chat-spin" hidden>✻</span>'
         if is_codex:
@@ -1184,9 +1193,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             name, directory = cls.alert_context(key[0])
             question = event.get("tool") == "AskUserQuestion"
-            title = provider + (" has a question" if question else " needs permission") + " · " + (name or key[0][-8:])
+            title = tr("{0} has a question" if question else "{0} needs permission",provider) + " · " + (name or key[0][-8:])
             if question:
-                body = "Select an option or enter your answer."
+                body = tr("Select an option or enter your answer.")
             # Only the app's private stdout pipe carries these records after the startup URL.
             chat = CHAT_PATH + "?" + urllib.parse.urlencode(dict(sid=key[0], dir=directory, notification=1),
                                                              quote_via=urllib.parse.quote)
@@ -1430,14 +1439,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         readme = next((n for n in ("README.md", "STATUS.md", "README.ko.md") if self.resolve(url_of(os.path.join(rel,n))) and os.path.isfile(os.path.join(full,n))), None)
+        items = self.listing(full)
         content, script = ('<article><p>Choose a file on the left or '
                            '<a href="mdview://document">create a new document</a>.</p></article>'), ""
+        if language.current() == "ko":
+            content = '<article><p>왼쪽에서 파일을 선택하거나 <a href="mdview://document">새 문서를 만드세요</a>.</p></article>'
         crumbs = self.crumbs(rel)
         if readme and os.path.getsize(os.path.join(full, readme)) <= MAX_TEXT:
             content, script = self.markdown_parts(os.path.join(full, readme))
             crumbs = self.edit_button(os.path.join(full, readme), os.path.join(rel, readme)) + crumbs
+        elif not rel and not items:
+            content = (
+                '<article class="workspace-intro">'
+                f'<h2>{tr("Start with one note")}</h2>'
+                f'<p>{tr("Write down your goal, a decision and the next step. You can read and edit this note offline.")}</p>'
+                f'<a class="start-note" href="mdview://document">{tr("Create a document")}</a>'
+                f'<h3>{tr("When you start a new chat")}</h3>'
+                f'<p>{tr("Tell the assistant which note to read. For example, if you named it Notes.md, try asking this.")}</p>'
+                f'<blockquote>{tr("Read Notes.md and suggest the next step. Ask me if anything is unclear.")}</blockquote>'
+                f'<p><a href="mdview://projects">{tr("Explore research templates")}</a></p></article>')
         crumbs = self.chat_button(rel, url_of(rel) + ("/" if rel else "")) + crumbs
-        self.send_page(rel or "root", self.nav(full), crumbs, content, script)
+        self.send_page(rel or tr("root"), self.nav(full,items=items), crumbs, content, script)
 
     def serve_file(self, full, rel, raw, preview=False):
         ext = os.path.splitext(full)[1].lower()
@@ -1472,12 +1494,12 @@ class Handler(BaseHTTPRequestHandler):
             return send(title, nav, crumbs, image)
         size = os.path.getsize(full)
         if size > MAX_TEXT:
-            body = f'<p>This file is too large to show ({human_size(size)}). <a href="{href}?raw=1">Download</a></p>'
+            body = f'<p>{tr("This file is too large to show ({0}).",human_size(size))} <a href="{href}?raw=1">{tr("Download")}</a></p>'
             return send(title, nav, crumbs, body)
         with open(full, "rb") as f:
             data = f.read()
         if b"\0" in data[:8192]:
-            body = f'<p>This is a binary file ({human_size(size)}). <a href="{href}?raw=1">Download</a></p>'
+            body = f'<p>{tr("This is a binary file ({0}).",human_size(size))} <a href="{href}?raw=1">{tr("Download")}</a></p>'
             return send(title, nav, crumbs, body)
         text = html.escape(data.decode("utf-8", errors="replace"))
         source = f'<pre class="source">{text}</pre>'
@@ -1495,7 +1517,7 @@ class Handler(BaseHTTPRequestHandler):
               else frame.removeAttribute("src");
               frame.hidden = !show;
               frame.nextElementSibling.hidden = show;
-              this.textContent = show ? "Source" : "Preview";
+              this.textContent = ui(show ? "Source" : "Preview");
             };
             """)
         send(title, nav, crumbs, source)

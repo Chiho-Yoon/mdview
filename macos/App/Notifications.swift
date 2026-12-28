@@ -9,7 +9,7 @@ extension Viewer {
     }
 
     @objc func testNotification(_ sender: Any?) {
-        Task { await present(ChatAlert(title:"MDView",body:"Notifications are working.",chat:""),space:current) }
+        Task { await present(ChatAlert(title:"MDView",body:L("Notifications are working."),chat:""),space:current) }
     }
 
     func present(_ alert: ChatAlert, space: Workspace?) async {

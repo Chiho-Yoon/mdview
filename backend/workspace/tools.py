@@ -41,6 +41,15 @@ STATUS = {"codex": ["login", "status"], "claude": ["auth", "status", "--json"],
 LOGOUT = {"codex": ["logout"], "claude": ["auth", "logout"], "gh": ["auth", "logout", "-h", "github.com"]}
 
 
+def disconnect(tool, **updates):
+    # Invalidate already open composers and quota samples without persisting
+    # an account identifier, password or token.
+    updates[tool + "Enabled"] = False
+    if tool in ("codex", "claude"):
+        updates[tool + "ChangedAt"] = time.time()
+    store.configure(**updates)
+
+
 def install(tool):
     if tool == "git":
         subprocess.run(["/usr/bin/xcode-select", "--install"], check=True, capture_output=True)
@@ -75,7 +84,7 @@ def install(tool):
                     shutil.copyfileobj(inp, out)
         binary.chmod(0o700)
         os.replace(binary, directory / tool)
-    store.configure(**{tool + "Path": str(directory / tool), tool + "Enabled": False})
+    disconnect(tool, **{tool + "Path": str(directory / tool)})
 
 
 def codex_account(binary):
@@ -86,7 +95,7 @@ def codex_account(binary):
         def send(**frame):
             proc.stdin.write((json.dumps(frame) + "\n").encode())
         try:
-            send(id=1, method="initialize", params={"clientInfo":{"name":"mdview","version":"0.2.0"}})
+            send(id=1, method="initialize", params={"clientInfo":{"name":"mdview","version":"0.3.0"}})
             deadline = time.monotonic() + 8
             while time.monotonic() < deadline:
                 if not select.select([proc.stdout], [], [], max(0,deadline-time.monotonic()))[0]:
@@ -108,7 +117,7 @@ def codex_account(binary):
     return None
 
 
-def probe(tool):
+def probe(tool, *, refresh=False):
     binary = store.executable(tool)
     def run(params):
         return subprocess.run([binary, *params], cwd=store.support(), stdin=subprocess.DEVNULL,
@@ -140,21 +149,28 @@ def probe(tool):
         logged_in = bool(re.fullmatch(r"[\w-]{1,100}", account))
     if not logged_in or not isinstance(account, str) or not re.fullmatch(r"[\w.@+\-]{1,200}", account):
         account = ""
-    store.configure(**{tool + "Enabled": logged_in})
+    # A passive check must never re-enable a CLI after a concurrent disconnect.
+    if not logged_in:
+        disconnect(tool)
+    elif not refresh:
+        store.configure(**{tool + "Enabled": True})
     return dict(enabled=logged_in, version=version.stdout.strip().split("\n")[0][:100], account=account)
 
 
 def launch_auth(tool, action):
     # A real terminal shows only the CLI's own browser/device-code flow.
     # stdout and stderr never pass through our viewer or application logs.
-    args = (LOGIN if action == "login" else LOGOUT)[tool]
     binary = store.executable(tool)
+    steps = [LOGOUT[tool], LOGIN[tool]] if action == "switch" else [(LOGIN if action == "login" else LOGOUT)[tool]]
+    command = " && ".join(shlex.join([binary, *args]) for args in steps)
     folder = store.local_dir(store.support() / "tools")
     path = folder / (action + "-" + tool + ".command")
     completion = folder / (tool + ".result")
     attempt = uuid.uuid4().hex
     completion.unlink(missing_ok=True)
-    script = ("#!/bin/sh\numask 077\ncd \"$HOME\" || exit 1\n" + shlex.join([binary, *args]) +
+    # Use the same default CLI profile as the app even if the shell customizes it.
+    script = ("#!/bin/sh\numask 077\ncd \"$HOME\" || exit 1\n"
+              "unset CLAUDE_CONFIG_DIR CODEX_HOME GH_CONFIG_DIR GH_TOKEN GITHUB_TOKEN\n" + command +
               "\nstatus=$?\nprintf '%s %s\\n' " + attempt + ' "$status" > ' + shlex.quote(str(completion)) +
               '\nexit "$status"\n')
     with tempfile.NamedTemporaryFile("w", dir=folder, delete=False) as out:
@@ -176,18 +192,23 @@ def action(request):
         path = request["path"].strip()
         if path and (not Path(path).is_absolute() or not Path(path).is_file() or not os.access(path, os.X_OK)):
             raise ValueError("Choose an executable file or clear the path to use automatic detection.")
-        store.configure(**{tool + "Path": path, tool + "Enabled": False})
-    elif action == "connect":
+        disconnect(tool, **{tool + "Path": path})
+    elif action in ("connect", "refresh"):
+        if action == "refresh" and not store.settings().get(tool + "Enabled"):
+            return dict(enabled=False, account="")
         try:
-            return probe(tool)
+            return probe(tool, refresh=action == "refresh")
         except (OSError, ValueError, subprocess.SubprocessError):
-            store.configure(**{tool + "Enabled": False})
+            if action == "connect":
+                disconnect(tool)
             raise
-    elif action in ("login", "logout") and tool != "git":
-        store.configure(**{tool + "Enabled": False})
+    elif action in ("login", "logout", "switch") and tool != "git":
+        if action == "switch" and (tool not in ("codex","claude") or not store.settings().get(tool+"Enabled")):
+            raise ValueError("Connect the assistant before switching accounts.")
+        disconnect(tool)
         return launch_auth(tool, action)
     elif action == "disconnect":
-        store.configure(**{tool + "Enabled": False})
+        disconnect(tool)
     else:
         raise ValueError("Unsupported action.")
     return {}

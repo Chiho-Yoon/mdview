@@ -48,7 +48,7 @@
   }
   function setStatus(text){
     clearInterval(dotsTimer);
-    var active = /^(Responding|Waiting for .+|Compacting the conversation)…$/.exec(text || ""), dots = 1;
+    var active = /^(Responding|Waiting for .+|Compacting the conversation|답변 작성 중|.+ 대기 중|대화 요약 중)…$/.exec(text || ""), dots = 1;
     statusEl.classList.toggle("shimmer", !!active);
     // The dots not shown yet still take their room, so the centered text does not shift.
     function paint(){
@@ -487,7 +487,7 @@
       var g = FONT[text.charAt(Math.floor(x / 6))];
       return x % 6 < 5 && g && (g[y] >> (4 - x % 6)) & 1 ? 2 : 0;
     });
-    meterEl.title = n + " output tokens this turn";
+    meterEl.title = ui("{0} output tokens this turn", n);
     meterEl.setAttribute("aria-label", meterEl.title);
   }
   var METER_STEP = 40;  // ms
@@ -612,11 +612,11 @@
       // Older turn_start records have no effort. A recorded null means CLI default.
       if (on) setLook(codexLooks.get(effort === undefined ? tuning.effort : effort) || LOOKS.blue);
       else previewCodexLook();
-      sendBtn.textContent = on ? "Queue" : "Send";
-      sendBtn.title = on ? "Enter queues for the next turn · Ctrl+Enter steers this turn" : "Send";
+      sendBtn.textContent = on ? ui("Queue") : ui("Send");
+      sendBtn.title = on ? ui("Enter queues for the next turn · Ctrl+Enter steers this turn") : ui("Send");
     }
     $("chat-spin").hidden = !on;
-    if (on) status("Responding…");
+    if (on) status(ui("Responding…"));
   }
 
   // Pasted blocks and attached files travel inside the message text; show them folded.
@@ -629,7 +629,7 @@
       plain(text.slice(last, m.index));
       if (m[1] !== undefined) {
         var block = el("details", "paste");
-        block.appendChild(el("summary", "", "Pasted text · " + m[1] + " lines"));
+        block.appendChild(el("summary", "", ui("Pasted text · {0} lines", m[1])));
         block.appendChild(el("pre", "source", m[2]));
         node.appendChild(block);
       } else {
@@ -647,7 +647,7 @@
     if (ev.t) userText(node, ev.t);
     (ev.images || []).forEach(function(ref){
       var img = el("img", "chatimg");
-      img.alt = "Attached image";
+      img.alt = ui("Attached image");
       img.src = cfg.image + "?sid=" + cfg.sid + "&ref=" + encodeURIComponent(ref);
       node.appendChild(img);
     });
@@ -662,11 +662,11 @@
     if (!cfg.codex && ev.now) { waiting.push({ id: ev.id, node: node, row: null }); liftAboveWaiting(node); return; }
     node.classList.add("pending");
     var row = el("div", "pendingrow");
-    row.appendChild(el("span", "pendinglabel", "Waiting"));
-    var button = el("button", "", "Steer⏎");
-    button.title = "Send this message to " + provider + " in the current turn";
+    row.appendChild(el("span", "pendinglabel", ui("Waiting")));
+    var button = el("button", "", ui("Steer⏎"));
+    button.title = ui("Send this message to {0} in the current turn", provider);
     if (cfg.codex && ev.now) {
-      row.firstChild.textContent = "Steering…";
+      row.firstChild.textContent = ui("Steering…");
       button.disabled = true;
     }
     button.addEventListener("click", function(){
@@ -675,9 +675,9 @@
       post({ sid: cfg.sid, kind: "sendnow", id: ev.id }).then(function(j){
         if (!j.ok || j.old_runner) button.disabled = false;
         else markSent(ev.id);
-        status(j.old_runner ? "This chat's process is an older version. Use End Process, then try again."
-                            : j.ok ? "Sending this message now." : "Could not send.");
-      }).catch(function(){ button.disabled = false; status("Could not send. Check the connection."); });
+        status(j.old_runner ? ui("This chat's process is an older version. Use End Process, then try again.")
+                            : j.ok ? ui("Sending this message now.") : ui("Could not send."));
+      }).catch(function(){ button.disabled = false; status(ui("Could not send. Check the connection.")); });
     });
     row.appendChild(button);
     node.appendChild(row);
@@ -688,14 +688,14 @@
     if (!item || !item.row || item.row.lastChild.disabled) return;
     var row = item.row;
     row.lastChild.disabled = true;
-    row.firstChild.textContent = "Steering…";
+    row.firstChild.textContent = ui("Steering…");
     post({ sid: cfg.sid, kind: "sendnow", id: id }).then(function(j){
       if (!j.ok && item.row) {
         row.lastChild.disabled = false;
-        row.firstChild.textContent = j.error === "different_mode" ? "Queued · different permission mode" : "Waiting";
+        row.firstChild.textContent = j.error === "different_mode" ? ui("Queued · different permission mode") : ui("Waiting");
       }
     }).catch(function(){
-      if (item.row) { row.lastChild.disabled = false; row.firstChild.textContent = "Check connection"; }
+      if (item.row) { row.lastChild.disabled = false; row.firstChild.textContent = ui("Check connection"); }
     });
   }
   function clearWaitingLook(item){
@@ -721,7 +721,7 @@
       var item = waiting.splice(i, 1)[0];
       if (cfg.codex) liftAboveWaiting(item.node);
       if (ev.k === "unsent" || ev.k === "unconfirmed") {
-        item.row.textContent = ev.k === "unsent" ? "Not sent" : "Delivery unknown · check before resending";
+        item.row.textContent = ev.k === "unsent" ? ui("Not sent") : ui("Delivery unknown · check before resending");
         item.row = null;
       } else clearWaitingLook(item);
       return;
@@ -781,30 +781,30 @@
   var running = {}, background = 0;
   function cardStatus(){
     const question = cfg.codex && Object.values(cards).some(c => c.classList.contains("question"));
-    status(question ? "Question from Codex" : "Waiting for your permission answer.");
+    status(question ? ui("Question from Codex") : ui("Waiting for your permission answer."));
   }
   function showActivity(){
     if (!busy || replaying) return;
     if (cfg.codex && Object.keys(cards).length) { cardStatus(); return; }
     var ids = Object.keys(running);
-    status(ids.length ? "Waiting for " + running[ids[ids.length - 1]] + "…" : "Responding…");
+    status(ids.length ? ui("Waiting for {0}…", running[ids[ids.length - 1]]) : ui("Responding…"));
   }
   function showBackground(){
     if (busy || !background) return;
     $("chat-spin").hidden = false;
-    status("Waiting for " + background + " background task" + (background > 1 ? "s" : "") + "…");
+    status(ui(background > 1 ? "Waiting for {0} background tasks…" : "Waiting for {0} background task…", background));
   }
   function labelToolGroup(group){
     const count = group.childElementCount - 1;
     const failed = Number(group.dataset.failed || 0);
-    group.firstElementChild.textContent = count + (count === 1 ? " tool call" : " tool calls") +
-      (failed ? " · " + failed + " failed" : "");
+    group.firstElementChild.textContent = ui(count === 1 ? "{0} tool call" : "{0} tool calls", count) +
+      (failed ? " · " + ui("{0} failed", failed) : "");
   }
   function addTool(ev){
-    running[ev.id] = ev.name || "tool";
+    running[ev.id] = ev.name || ui("Tool");
     showActivity();
     var d = el("details", "tool"), s = el("summary");
-    s.appendChild(el("strong", "", ev.name || "Tool"));
+    s.appendChild(el("strong", "", ev.name || ui("Tool")));
     s.appendChild(document.createTextNode(" " + toolLine(ev.input)));
     d.appendChild(s);
     d.appendChild(el("pre", "source", JSON.stringify(ev.input, null, 2)));
@@ -833,24 +833,24 @@
       group.dataset.failed = String(Number(group.dataset.failed || 0) + 1);
       labelToolGroup(group);
     }
-    d.appendChild(el("pre", "source", ev.t || "(no output)"));
+    d.appendChild(el("pre", "source", ev.t || ui("(no output)")));
   }
 
   // ---------- permission prompts ----------
-  var destination = { session: "this session", localSettings: "this project, only me", projectSettings: "this project, shared",
-                      userSettings: "all projects", cliArg: "this run" };
+  var destination = { session: ui("this session"), localSettings: ui("this project, only me"), projectSettings: ui("this project, shared"),
+                      userSettings: ui("all projects"), cliArg: ui("this run") };
   function suggestionLabel(s){
     var where = destination[s.destination] ? " (" + destination[s.destination] + ")" : "";
     if (s.type === "setMode") {
-      return (s.mode === "acceptEdits" ? "Allow file edits automatically" : "Change permission mode: " + s.mode) + where;
+      return (s.mode === "acceptEdits" ? ui("Allow file edits automatically") : ui("Change permission mode: ") + s.mode) + where;
     }
     if (s.type === "addRules" || s.type === "replaceRules") {
       var rules = (s.rules || []).map(function(r){
         return r.toolName + (r.ruleContent ? "(" + r.ruleContent + ")" : "");
       }).join(", ");
-      return "Don't ask again: " + rules + where;
+      return ui("Don't ask again: ") + rules + where;
     }
-    if (s.type === "addDirectories") return "Allow folder access: " + (s.directories || []).join(", ") + where;
+    if (s.type === "addDirectories") return ui("Allow folder access: ") + (s.directories || []).join(", ") + where;
     return JSON.stringify(s);
   }
   function diffView(oldText, newText){
@@ -867,11 +867,11 @@
       if (inp.actions) card.appendChild(el("pre", "source", JSON.stringify(inp.actions, null, 2)));
       if (inp.network) card.appendChild(el("pre", "source", JSON.stringify(inp.network, null, 2)));
       if (inp.permissions) card.appendChild(el("pre", "source", JSON.stringify(inp.permissions, null, 2)));
-      if (inp.grantRoot) card.appendChild(el("div", "hint", "Write access under " + inp.grantRoot));
+      if (inp.grantRoot) card.appendChild(el("div", "hint", ui("Write access under {0}", inp.grantRoot)));
       (inp.changes || []).forEach(change => {
         const kind = change.kind || {};
         const dest = kind.move_path ? " → " + kind.move_path : "";
-        card.appendChild(el("div", "hint", (kind.type || "Edit") + " · " + change.path + dest));
+        card.appendChild(el("div", "hint", (kind.type || ui("Edit")) + " · " + change.path + dest));
         const pre = el("pre", "source");
         (change.diff || "").split("\n").forEach(line => {
           const cls = line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "";
@@ -901,26 +901,26 @@
             effort:tuning.effort, fast:tuning.fast, mode:modeEl.value}).then(j => {
         if (!j.ok) {
           if (j.error === "closed") closePerm({id:ev.id, behavior:"cancelled"});
-          else { lock(false); status("Could not send the answer."); }
+          else { lock(false); status(ui("Could not send the answer.")); }
           return;
         }
         closePerm({id:ev.id, behavior:body.behavior});
         if (!j.queued || (!following && j.offset >= offset)) follow(j.offset);
-      }).catch(() => { lock(false); status("Could not confirm the answer."); });
+      }).catch(() => { lock(false); status(ui("Could not confirm the answer.")); });
       return;
     }
     body.sid = cfg.sid; body.kind = "perm"; body.id = ev.id;
     post(body).then(function(j){
       if (j.ok) return;
       if (j.error === "closed" || j.error === "not_running") {
-        status("This request has already closed.");
+        status(ui("This request has already closed."));
       } else if (j.error === "viewer_restarted") {
-        status("Viewer restarted. Stop this turn and send the message again.");
+        status(ui("Viewer restarted. Stop this turn and send the message again."));
       } else {
         lock(false);
-        status("Could not send the answer.");
+        status(ui("Could not send the answer."));
       }
-    }).catch(function(){ lock(false); status("Could not send the answer. Check the connection."); });
+    }).catch(function(){ lock(false); status(ui("Could not send the answer. Check the connection.")); });
   }
   function questionCard(ev, card){
     if (cfg.codex) card.classList.add("question");
@@ -936,10 +936,10 @@
         if (o.description) label.appendChild(el("span", "hint", " — " + o.description));
         f.appendChild(label);
       });
-      var other = el("input"); other.type = "text"; other.placeholder = "Other (type your own)";
+      var other = el("input"); other.type = "text"; other.placeholder = ui("Other (type your own)");
       if (cfg.codex) {
         if (q.isSecret) { other.type = "password"; other.autocomplete = "off"; }
-        if (!q.options || !q.options.length) other.placeholder = "Your answer";
+        if (!q.options || !q.options.length) other.placeholder = ui("Your answer");
         f.addEventListener("change", e => { if (e.target.type === "radio") other.value = ""; });
         other.addEventListener("input", () => f.querySelectorAll("input:checked").forEach(b => b.checked = false));
       }
@@ -947,7 +947,7 @@
       card.appendChild(f);
       return { q: q, f: f, other: other };
     });
-    var row = el("div", "buttons"), ok = el("button", "ok", "Send answer"), no = el("button", "", "Skip");
+    var row = el("div", "buttons"), ok = el("button", "ok", ui("Send answer")), no = el("button", "", ui("Skip"));
     ok.addEventListener("click", function(){
       var answers = Object.create(null), missing = false;
       groups.forEach(function(g){
@@ -956,10 +956,10 @@
         if (!picked.length) missing = true;
         answers[cfg.codex ? g.q.id : g.q.question] = picked.join(", ");
       });
-      if (missing) { status("Please answer every question."); return; }
+      if (missing) { status(ui("Please answer every question.")); return; }
       answerCard(ev, card, { behavior: cfg.codex ? "answer" : "allow", answers: answers });
     });
-    no.addEventListener("click", function(){ answerCard(ev, card, { behavior: cfg.codex ? "skip" : "deny", message: "The user skipped the question." }); });
+    no.addEventListener("click", function(){ answerCard(ev, card, { behavior: cfg.codex ? "skip" : "deny", message: ui("The user skipped the question.") }); });
     row.appendChild(ok); row.appendChild(no);
     card.appendChild(row);
   }
@@ -983,17 +983,17 @@
     cards[ev.id] = card;
     card.asyncQuestion = ev.k === "question";
     if (ev.tool === "AskUserQuestion") {
-      card.appendChild(el("h4", "", "Question from " + provider));
+      card.appendChild(el("h4", "", ui("Question from {0}", provider)));
       questionCard(ev, card);
     } else {
-      card.appendChild(el("h4", "", "Permission request: " + (ev.label || ev.tool)));
+      card.appendChild(el("h4", "", ui("Permission request: ") + (ev.label || ev.tool)));
       if (ev.desc && !(ev.input || {}).file_path && ev.desc !== (ev.input || {}).description) card.appendChild(el("div", "hint", ev.desc));
       permBody(card, ev);
       const row = el("div", "buttons");
       const reason = el("input");
       if (!cfg.codex) {
         reason.type = "text";
-        reason.placeholder = "Message to Claude if you deny (optional)";
+        reason.placeholder = ui("Message to Claude if you deny (optional)");
         card.appendChild(reason);
       }
       const choices = ev.choices || ["allow", "deny"];
@@ -1007,15 +1007,15 @@
         });
         row.appendChild(button);
       }
-      decision("allow", cfg.codex ? (ev.turnGrant ? "Allow for this turn" : "Allow once") : "Allow");
-      decision("similar", "Allow similar this turn");
+      decision("allow", cfg.codex ? (ev.turnGrant ? ui("Allow for this turn") : ui("Allow once")) : ui("Allow"));
+      decision("similar", ui("Allow similar this turn"));
       if ((ev.sugg || []).length) {
         var always = el("button", "", ev.sugg.map(suggestionLabel).join(" · "));
         always.addEventListener("click", function(){ answerCard(ev, card, { behavior: "allow", always: true }); });
         row.appendChild(always);
       }
-      decision("deny", "Deny");
-      decision("cancel", "Deny and stop");
+      decision("deny", ui("Deny"));
+      decision("cancel", ui("Deny and stop"));
       card.appendChild(row);
     }
     add(card);
@@ -1030,8 +1030,8 @@
     delete cards[ev.id];
     card.classList.add("closed");
     Array.prototype.forEach.call(card.querySelectorAll("button, input"), function(b){ b.disabled = true; });
-    var word = { answer: "Answer sent.", skip: "Skipped.", allow: "Allowed.", similar: "Allowed similar actions this turn.", deny: "Denied.",
-                 cancel: "Denied and stopped.", cancelled: "The request was cancelled." }[ev.behavior] || "";
+    var word = { answer: ui("Answer sent."), skip: ui("Skipped."), allow: ui("Allowed."), similar: ui("Allowed similar actions this turn."), deny: ui("Denied."),
+                 cancel: ui("Denied and stopped."), cancelled: ui("The request was cancelled.") }[ev.behavior] || "";
     card.appendChild(el("div", "hint", word));
     showActivity();
   }
@@ -1045,7 +1045,7 @@
       case "deferred":
         waiting.forEach(function(item){
           if (item.id === ev.id && item.row) {
-            item.row.firstChild.textContent = "Waiting for next turn";
+            item.row.firstChild.textContent = ui("Waiting for next turn");
             item.row.lastChild.disabled = false;
           }
         });
@@ -1057,7 +1057,7 @@
         if (!replaying && (ev.texts || []).length) {
           input.value = ev.texts.join("\n") + (input.value ? "\n" + input.value : "");
           input.focus();
-          status("Queued messages are back in the input.");
+          status(ui("Queued messages are back in the input."));
         }
         break;
       case "tasks":
@@ -1066,8 +1066,8 @@
         else if (!busy) { $("chat-spin").hidden = true; status(""); }
         break;
       case "status":
-        if (ev.s === "compacting") status("Compacting the conversation…");
-        else if (busy && /^Compacting/.test(statusEl.textContent)) status("Responding…");
+        if (ev.s === "compacting") status(ui("Compacting the conversation…"));
+        else if (busy && /^(Compacting|대화 요약 중)/.test(statusEl.textContent)) status(ui("Responding…"));
         break;
       case "meter": setMeter(ev.n); break;
       case "model": $("chat-model-now").textContent = ev.name; setModelLook(ev.name, ev.behind); nameModel(ev.name); break;
@@ -1104,8 +1104,8 @@
         setBusy(false);
         if (proposal && !ev.err && ev.subtype === "success" && !waiting.length)
           proposal.node.appendChild(proposal.actions);
-        if (ev.subtype === "error_during_execution") status("Stopped.");
-        else if (ev.err) { add(el("div", "chatnote error", ev.text || "An error occurred.")); status("An error occurred."); }
+        if (ev.subtype === "error_during_execution") status(ui("Stopped."));
+        else if (ev.err) { add(el("div", "chatnote error", ev.text || ui("An error occurred."))); status(ui("An error occurred.")); }
         else status("");
         running = {};
         showBackground();
@@ -1117,19 +1117,19 @@
           waiting.splice(0).forEach(function(item){
             if (!item.row) return;
             item.row.textContent = "";
-            item.row.appendChild(el("span", "pendinglabel", "Not sent"));
+            item.row.appendChild(el("span", "pendinglabel", ui("Not sent")));
           });
           finishStreams();
-          add(el("div", "chatnote", "Process ended. Send a message to continue."));
+          add(el("div", "chatnote", ui("Process ended. Send a message to continue.")));
           status("");
-        } else if (ev.code) { add(el("div", "chatnote error", "CLI exited unexpectedly. " + (ev.detail || ""))); status("Exited unexpectedly"); }
+        } else if (ev.code) { add(el("div", "chatnote error", ui("CLI exited unexpectedly. ") + (ev.detail || ""))); status(ui("Exited unexpectedly")); }
         break;
       case "dead":
         if (cfg.codex) waiting.slice().forEach(item => promoteWaiting({k:"unconfirmed", id:item.id}));
         finishStreams();
         stopFollow();
         if (busy) setBusy(false);
-        add(el("div", "chatnote error", "Lost contact with the CLI process. Send a message to continue."));
+        add(el("div", "chatnote error", ui("Lost contact with the CLI process. Send a message to continue.")));
         break;
     }
   }
@@ -1142,14 +1142,14 @@
     if (e.data.mdview === "stop") { if (busy) stop(); return; }  // Ctrl+C pressed elsewhere in the window
     if (e.data.mdview !== "end-process" || ending) return;
     if (busy && !window.confirm(cfg.codex && waiting.length
-        ? "Stop this turn and cancel all queued messages?"
-        : "Stop the running turn and end this chat's process?")) return;
+        ? ui("Stop this turn and cancel all queued messages?")
+        : ui("Stop the running turn and end this chat's process?"))) return;
     ending = true;
     post({ sid: cfg.sid, kind: "shutdown" }).then(function(j){
-      if (j.old_runner) { ending = false; status("This chat's process is an older version, so this button cannot end it. It ends by itself after 20 minutes without input."); }
-      else if (!j.ok) { ending = false; status("The process has already ended."); }
-      else status("Ending the process…");
-    }).catch(function(){ ending = false; status("Could not send the request to end the process."); });
+      if (j.old_runner) { ending = false; status(ui("This chat's process is an older version, so this button cannot end it. It ends by itself after 20 minutes without input.")); }
+      else if (!j.ok) { ending = false; status(ui("The process has already ended.")); }
+      else status(ui("Ending the process…"));
+    }).catch(function(){ ending = false; status(ui("Could not send the request to end the process.")); });
   });
   function stopFollow(){
     following = false;
@@ -1179,7 +1179,7 @@
     source.onerror = function(){
       if (!following) return;
       source.close(); source = null;
-      status("Reconnecting to the server…");
+      status(ui("Reconnecting to the server…"));
       setTimeout(function(){ if (following) follow(offset); }, retry);
       retry = Math.min(retry * 2, 15000);
     };
@@ -1189,6 +1189,7 @@
   function post(body, again){
     if (cfg.trashed) return Promise.resolve({ok:false, error:"trashed"});
     body.dir = cfg.dir;
+    body.connection = cfg.connection;
     return fetch(cfg.send, { method: "POST",
       headers: { "Content-Type": "application/json", "X-Mdview-Token": cfg.token },
       body: JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(j){
@@ -1217,16 +1218,16 @@
         wrap = el("span", "thumb");
         var img = el("img");
         img.src = "data:" + a.media + ";base64," + a.data;
-        img.alt = "Pasted image";
+        img.alt = ui("Pasted image");
         wrap.appendChild(img);
       } else if (a.kind === "paste") {
-        wrap = el("span", "thumb chip", "Pasted text · " + lineCount(a.text) + " lines");
+        wrap = el("span", "thumb chip", ui("Pasted text · {0} lines", lineCount(a.text)));
         wrap.title = a.text.slice(0, 400);
       } else {
         wrap = el("span", "thumb chip", a.name + " · " + sizeText(a.size));
         wrap.title = a.name;
       }
-      remove.title = "Remove";
+      remove.title = ui("Remove");
       remove.addEventListener("click", function(){ attachments.splice(i, 1); showAttachments(); });
       wrap.appendChild(remove);
       attachBox.appendChild(wrap);
@@ -1234,7 +1235,7 @@
   }
   // Large screenshots are scaled down here, so they fit the size the API accepts.
   function addImage(file){
-    function fail(){ status("Could not read the image."); }
+    function fail(){ status(ui("Could not read the image.")); }
     var reader = new FileReader();
     reader.onerror = fail;
     reader.onload = function(){
@@ -1255,8 +1256,8 @@
           url = canvas.toDataURL("image/jpeg", 0.9);
           media = "image/jpeg";
         }
-        if (url.length > MAX_BASE64) { status("The image is too large to attach."); return; }
-        if (countOf("image") >= MAX_IMAGES) { status("You can send up to " + MAX_IMAGES + " images at once."); return; }
+        if (url.length > MAX_BASE64) { status(ui("The image is too large to attach.")); return; }
+        if (countOf("image") >= MAX_IMAGES) { status(ui("You can send up to {0} images at once.", MAX_IMAGES)); return; }
         attachments.push({ kind: "image", media: media, data: url.slice(url.indexOf(",") + 1) });
         showAttachments();
       };
@@ -1266,10 +1267,10 @@
   }
   function addFile(file){
     if (file.type.indexOf("image/") === 0) { addImage(file); return; }
-    if (countOf("file") >= MAX_FILES) { status("You can attach up to " + MAX_FILES + " files at once."); return; }
-    if (file.size > MAX_FILE) { status(file.name + " is larger than 15 MB."); return; }
+    if (countOf("file") >= MAX_FILES) { status(ui("You can attach up to {0} files at once.", MAX_FILES)); return; }
+    if (file.size > MAX_FILE) { status(ui("{0} is larger than 15 MB.", file.name)); return; }
     var reader = new FileReader();
-    reader.onerror = function(){ status("Could not read " + (file.name || "the file") + "."); };
+    reader.onerror = function(){ status(ui("Could not read {0}.", file.name || ui("the file"))); };
     reader.onload = function(){
       var url = String(reader.result);
       attachments.push({ kind: "file", name: file.name || "file", size: file.size, data: url.slice(url.indexOf(",") + 1) });
@@ -1289,7 +1290,9 @@
       e.preventDefault();
       files.forEach(addFile);
       input.focus();
-    } else if (e.target === input && (plain.length > LONG_PASTE_CHARS || lineCount(plain) > LONG_PASTE_LINES)) {
+    } else if (e.target === input && !(cfg.pasteInterview && !input.value) &&
+               (plain.length > LONG_PASTE_CHARS || lineCount(plain) > LONG_PASTE_LINES)) {
+      // Keep the initial interview prompt editable, even when it is several pages long.
       e.preventDefault();
       attachments.push({ kind: "paste", text: plain });
       showAttachments();
@@ -1360,13 +1363,13 @@
   if (cfg.codex) {
     const btn = $("effort-btn"), panel = $("effort-panel"), slider = $("effort-range"), fast = $("fast-btn");
     let levels = [];
-    const label = s => s === "xhigh" ? "XHigh" : s.charAt(0).toUpperCase() + s.slice(1);
+    const label = s => s === "xhigh" ? ui("XHigh") : s.charAt(0).toUpperCase() + s.slice(1);
     const key = () => "mdview-tuning-" + cfg.sid + "-" + modelEl.value;
     const effortPanel = bindPanel(btn, panel, () => slider.disabled ? modelEl : slider);
     function update(save) {
       const index = Number(slider.value), effort = levels[index];
       const name = modelEl.selectedOptions[0]?.textContent || "Codex";
-      const value = effort ? label(effort) : "Default";
+      const value = effort ? ui(label(effort)) : ui("Default");
       if (effort) tuning.effort = effort;
       previewCodexLook();
       $("effort-model").textContent = $("effort-choice").textContent = name;
@@ -1377,7 +1380,7 @@
       Array.from($("effort-stops").children).forEach((dot,i) => dot.classList.toggle("on", i < index));
       fast.setAttribute("aria-pressed", String(!!tuning.fast));
       btn.setAttribute("data-fast", tuning.fast ? "on" : "off");
-      btn.setAttribute("aria-label", name + ", " + value + (tuning.fast ? ", Fast on" : ", Fast off"));
+      btn.setAttribute("aria-label", name + ", " + value + (tuning.fast ? ui(", Fast on") : ui(", Fast off")));
       if (!panel.hidden) effortPanel.place();
       if (save) try { localStorage.setItem(key(), JSON.stringify(tuning)); } catch (e) {}
     }
@@ -1440,8 +1443,8 @@
     saveMode();
     if (cfg.codex || !following) return;  // otherwise it goes with the next message
     post({ sid: cfg.sid, kind: "mode", mode: modeEl.value }).then(function(j){
-      if (j.old_runner) status("This chat's process is an older version. The permission mode applies from its next start.");
-    }).catch(function(){ status("Could not change the permission mode. Check the connection."); });
+      if (j.old_runner) status(ui("This chat's process is an older version. The permission mode applies from its next start."));
+    }).catch(function(){ status(ui("Could not change the permission mode. Check the connection.")); });
   });
   if (cfg.codex) {
     const btn = $("mode-btn"), panel = $("mode-panel");
@@ -1464,7 +1467,7 @@
       item.append(option.textContent);
       item.title = option.title;
       item.addEventListener("click", () => {
-        if (option.value === "full-access" && !confirm("Full access disables approval prompts and sandboxing. Codex can modify files anywhere your Mac account can access. Continue?")) return;
+        if (option.value === "full-access" && !confirm(ui("Full access disables approval prompts and sandboxing. Codex can modify files anywhere your Mac account can access. Continue?"))) return;
         modeEl.value = option.value;
         modeEl.dispatchEvent(new Event("change"));
         menu.close();
@@ -1477,7 +1480,7 @@
       choices.forEach((item, i) => item.setAttribute("aria-checked", String(i === current)));
       btn.replaceChildren(choices[current].firstElementChild.cloneNode(true));
       btn.setAttribute("data-mode", modeEl.value);
-      btn.title = "Permissions for the next message · " + modeEl.options[current].textContent;
+      btn.title = ui("Permissions for the next message · ") + modeEl.options[current].textContent;
       btn.setAttribute("aria-label", btn.title);
     }
     btn.addEventListener("keydown", e => {
@@ -1494,13 +1497,13 @@
   if (cfg.starter) {
     modeEl.disabled = true;
     if ($("mode-btn")) $("mode-btn").disabled = true;
-    banner.appendChild(el("div", "banner", "Design your workspace here. Choose Review Structure in the title bar when the proposal is ready."));
+    banner.appendChild(el("div", "banner", ui("Design your workspace here. Choose Review Structure in the title bar when the proposal is ready.")));
   }
   function planCard(node, text){
     node.classList.add("proposal");
     const actions = el("div", "plan-actions");
-    const implement = el("button", "", "Implement plan");
-    const revise = el("button", "", "Revise plan");
+    const implement = el("button", "", ui("Implement plan"));
+    const revise = el("button", "", ui("Revise plan"));
     actions.append(implement, revise);
     proposal = {node, actions};
     function selectMode(mode){
@@ -1508,21 +1511,21 @@
       modeEl.dispatchEvent(new Event("change"));
     }
     revise.onclick = () => { selectMode("plan"); input.focus(); };
-    implement.title = "Run this plan with Workspace write";
+    implement.title = ui("Run this plan with Workspace write");
     implement.onclick = async () => {
       if (sending || busy || !proposal || proposal.node !== node) return;
-      if (!confirm("Implement this plan in Workspace write mode? Codex can edit files and run commands.")) return;
+      if (!confirm(ui("Implement this plan in Workspace write mode? Codex can edit files and run commands."))) return;
       sending = sendBtn.disabled = implement.disabled = revise.disabled = true;
       try {
         const j = await post({sid:cfg.sid, kind:"user", implement:true,
           text:"Implement the following approved plan:\n\n" + text,
           model:modelEl.value || "default", effort:tuning.effort, fast:tuning.fast, mode:"workspace-write"});
-        if (!j.ok) { status("Could not start the plan. Check the current turn."); return; }
+        if (!j.ok) { status(ui("Could not start the plan. Check the current turn.")); return; }
         actions.remove();
         selectMode("workspace-write");
         follow(j.offset);
       } catch (e) {
-        status("Could not confirm execution. Check the chat before retrying.");
+        status(ui("Could not confirm execution. Check the chat before retrying."));
       } finally {
         sending = sendBtn.disabled = implement.disabled = revise.disabled = false;
         previewCodexLook();
@@ -1549,7 +1552,7 @@
       showAttachments();
     }
     sending = true; sendBtn.disabled = true;
-    if (images.length || files.length) status("Sending attachments…");
+    if (images.length || files.length) status(ui("Sending attachments…"));
     input.value = "";
     attachments = [];
     showAttachments();
@@ -1558,38 +1561,42 @@
       if (!j.ok) restore();
       if (j.ok) {
         banner.textContent = "";
-        if (j.old_runner) status("This chat's process is an older version. The model, permission mode, and queueing apply from its next start.");
+        if (j.old_runner) status(ui("This chat's process is an older version. The model, permission mode, and queueing apply from its next start."));
         else if (cfg.codex && j.queued) {
-          if (how === "now" && !j.steering) status("Different permission mode. Queued for the next turn.");
+          if (how === "now" && !j.steering) status(ui("Different permission mode. Queued for the next turn."));
           else showActivity();
         }
-        else if (busy && !cfg.codex) status(how === "now" ? "Sending now. A running command moves to the background." : "Queued. Claude reads it when the running tool finishes, or after this turn.");
-        else status("Starting " + provider + "…");
+        else if (busy && !cfg.codex) status(how === "now" ? ui("Sending now. A running command moves to the background.") : ui("Queued. Claude reads it when the running tool finishes, or after this turn."));
+        else status(ui("Starting {0}…", provider));
         if (cfg.codex ? (!j.queued || (!following && j.offset >= offset)) : !following) follow(j.offset);
       } else if (j.error === "trashed") {
         showTrashNotice();
+      } else if (j.error === "account_changed") {
+        status(ui("The connection changed. Copy your draft, check the account in Welcome and reopen this chat."));
+      } else if (j.error === "previous_account") {
+        status(ui("End the process from the previous connection before sending a new message."));
       } else if (j.error === "in_use") {
-        if (window.confirm("This chat changed moments ago. If it is open in a terminal, its history can get tangled. Send anyway?")) send(true, how);
+        if (window.confirm(ui("This chat changed moments ago. If it is open in a terminal, its history can get tangled. Send anyway?"))) send(true, how);
       } else if (j.error === "restart_needed") {
-        status("This chat's process is an older version and cannot take images. It updates after 20 minutes without input.");
+        status(ui("This chat's process is an older version and cannot take images. It updates after 20 minutes without input."));
       } else if (j.error === "stale_page") {
-        status("The viewer was restarted. Reload this page, then send again; your text is still here.");
+        status(ui("The viewer was restarted. Reload this page, then send again; your text is still here."));
       } else if (j.error === "no_cwd") {
-        status("The folder this chat started in was not found, so it cannot continue.");
+        status(ui("The folder this chat started in was not found, so it cannot continue."));
       } else if (j.error === "unreachable") {
-        status("Could not reach the server. Your text is still here.");
+        status(ui("Could not reach the server. Your text is still here."));
       } else {
-        status("Could not send: " + (j.detail || j.error || "unknown error"));
+        status(ui("Could not send: ") + (j.detail || j.error || ui("unknown error")));
       }
     }).catch(function(){
       sending = false; sendBtn.disabled = false;
       restore();
-      status("Could not confirm that it was sent. Check the connection.");
+      status(ui("Could not confirm that it was sent. Check the connection."));
     }).finally(previewCodexLook);
   }
   sendBtn.addEventListener("click", function(){ send(false); });
   function stop(){
-    post({ sid: cfg.sid, kind: "interrupt" }).then(function(){ status("Stopping…"); }).catch(function(){});
+    post({ sid: cfg.sid, kind: "interrupt" }).then(function(){ status(ui("Stopping…")); }).catch(function(){});
   }
   stopBtn.addEventListener("click", stop);
   function selectedText(){
@@ -1604,7 +1611,7 @@
     if (!last) return;
     if (cfg.codex) { steerCodex(last.id); return; }
     post({ sid: cfg.sid, kind: "sendnow", id: last.id }).then(function(j){
-      status(j.old_runner ? "This chat's process is an older version. Use End Process, then try again." : "Sending the last waiting message now.");
+      status(j.old_runner ? ui("This chat's process is an older version. Use End Process, then try again.") : ui("Sending the last waiting message now."));
       if (j.ok && !j.old_runner) markSent(last.id);
     }).catch(function(){});
   }
@@ -1613,7 +1620,7 @@
     if (!ids.length) return false;
     var buttons = cards[ids[ids.length - 1]].querySelectorAll("button");
     for (var i = 0; i < buttons.length; i++) {
-      if (!buttons[i].disabled && ["Deny", "Deny and stop", "Skip"].includes(buttons[i].textContent)) { buttons[i].click(); return true; }
+      if (!buttons[i].disabled && [ui("Deny"), ui("Deny and stop"), ui("Skip")].includes(buttons[i].textContent)) { buttons[i].click(); return true; }
     }
     return false;
   }
@@ -1679,8 +1686,8 @@
     cfg.trashed = true;
     input.disabled = sendBtn.disabled = true;
     composer.classList.add("read-only");
-    const note = el("div", "restore-note", "To continue this chat, restore it from ");
-    const link = el("a", "", "Trash");
+    const note = el("div", "restore-note", ui("To continue this chat, restore it from "));
+    const link = el("a", "", ui("Trash"));
     link.href = "/__mdview/chats?trash=1&dir=" + encodeURIComponent(cfg.dir);
     note.append(link, ".");
     composer.appendChild(note);
@@ -1691,16 +1698,21 @@
   .then(function(r){ return r.json(); })
   .then(function(j){
     if (j.trashed) showTrashNotice();
-    if (!j.ok) { titleEl.textContent = "Could not load this chat."; status(j.error === "unreachable" ? "Could not reach the server." : ""); return; }
+    if (!j.ok) { titleEl.textContent = ui("Could not load this chat."); status(j.error === "unreachable" ? ui("Could not reach the server.") : ""); return; }
     if (j.folder) window.parent.postMessage({ mdview: "chat-folder", folder: j.folder }, location.origin);
-    titleEl.textContent = provider + " · " + (j.title || (j.new ? "New chat" : "Untitled"));
+    titleEl.textContent = provider + " · " + (j.title || (j.new ? ui("New chat") : ui("Untitled")));
     if (j.new && cfg.starter && !input.value) {
-      titleEl.textContent = provider + " · Research setup";
-      input.value = cfg.starter;
+      titleEl.textContent = provider + ui(" · Research setup");
+      if (cfg.pasteInterview) {
+        input.placeholder = ui("Paste the interview prompt with ⌘V, then press Send.");
+        input.focus();
+      } else {
+        input.value = cfg.starter;
+      }
       compact();
     }
     if (j.omitted) {
-      var more = el("button", "", "Show " + j.omitted + " earlier messages");
+      var more = el("button", "", ui("Show {0} earlier messages", j.omitted));
       more.addEventListener("click", function(){
         var q = new URLSearchParams(location.search);
         q.set("limit", String(cfg.limit * 2));
@@ -1708,7 +1720,7 @@
       });
       log.appendChild(more);
     }
-    if (j.recent) banner.appendChild(el("div", "banner", "This chat changed in the last 2 minutes. If it is open in a terminal, close it before sending."));
+    if (j.recent) banner.appendChild(el("div", "banner", ui("This chat changed in the last 2 minutes. If it is open in a terminal, close it before sending.")));
     replaying = true;
     // the meter before any event: the count the last turn ended on
     if (j.meter) setMeter(j.meter);
@@ -1729,18 +1741,18 @@
       return;
     }
     if (j.archived) {
-      banner.appendChild(el("div", "banner", "Saved conversation. The original CLI session is unavailable. Start a new chat to continue."));
+      banner.appendChild(el("div", "banner", ui("Saved conversation. The original CLI session is unavailable. Start a new chat to continue.")));
       input.disabled = sendBtn.disabled = true;
       cfg.trashed = true;
       return;
     }
     if (!cfg.connected) {
-      banner.appendChild(el("div", "banner", "Trust this workspace and connect " + provider + " in Settings to send messages."));
+      banner.appendChild(el("div", "banner", ui("Trust this workspace and connect {0} in Settings to send messages.", provider)));
       sendBtn.disabled = true;
       input.disabled = true;
     }
     if (j.live) follow(j.offset);
     input.focus();
   })
-  .catch(function(){ titleEl.textContent = "Could not load this chat."; });
+  .catch(function(){ titleEl.textContent = ui("Could not load this chat."); });
 })();

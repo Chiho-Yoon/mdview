@@ -22,17 +22,17 @@ struct LayoutEditor: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text("Research structure").font(.title2.bold())
+                Text(L("Research structure")).font(.title2.bold())
                 Spacer()
-                Button("Load Saved") { text = model.structure }
-                Button("Restore Standard") { text = model.builtin }
+                Button(L("Load Saved")) { text = model.structure }
+                Button(L("Restore Standard")) { text = model.builtin }
             }
-            Text("Each project includes goals, progress and instructions for Codex and Claude. Edit the folders here or use JSON for extra document templates.")
+            Text(L("Each project includes goals, progress and instructions for Codex and Claude. Edit the folders here or use JSON for extra document templates."))
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HSplitView {
                 VStack {
-                    Picker("Editor",selection:$rawEditor) {
-                        Text("Folders & Guidance").tag(false)
+                    Picker(L("Editor"),selection:$rawEditor) {
+                        Text(L("Folders & Guidance")).tag(false)
                         Text("JSON").tag(true)
                     }.pickerStyle(.segmented).labelsHidden().padding([.horizontal,.top],10)
                     if rawEditor || summary.isEmpty {
@@ -42,7 +42,7 @@ struct LayoutEditor: View {
                 }.frame(minWidth:320)
                 ScrollView {
                     VStack(alignment:.leading,spacing:8) {
-                        Text("New Project").font(.headline)
+                        Text(L("New Project")).font(.headline)
                         Text((summary["projects"] as? String ?? "projects") + "/<name>/").font(.system(.body,design:.monospaced))
                         ForEach(Array((summary["folders"] as? [String] ?? []).enumerated()),id:\.offset) { _, item in
                             Label(item,systemImage:"folder")
@@ -54,38 +54,38 @@ struct LayoutEditor: View {
                                 } label:{ Label(item,systemImage:"doc.text") }
                             } else { Label(item,systemImage:"doc.text") }
                         }
-                        Text("Git ignores").font(.headline)
+                        Text(L("Git ignores")).font(.headline)
                         Text((summary["private"] as? [String] ?? []).joined(separator:", ")).foregroundStyle(.secondary)
                         if useWorkspace && !changes.isEmpty {
                             Divider()
-                            Text("Workspace preview").font(.headline)
+                            Text(L("Workspace preview")).font(.headline)
                             ForEach(changes,id:\.self) { change in
-                                Text(change).foregroundStyle(change.hasPrefix("Keep") ? Color.secondary : Color.primary)
+                                Text(L(String(change.prefix(while:{$0 != " "}))) + String(change.drop(while:{$0 != " "}))).foregroundStyle(change.hasPrefix("Keep") ? Color.secondary : Color.primary)
                             }
-                            Text("Existing files keep their contents. Edit existing templates and .gitignore directly to change their contents.").font(.caption)
+                            Text(L("Existing files keep their contents. Edit existing templates and .gitignore directly to change their contents.")).font(.caption)
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(10)
                 }.frame(minWidth:245)
             }.background(Color(nsColor:.controlBackgroundColor)).clipShape(RoundedRectangle(cornerRadius:9))
             if let space {
-                Toggle("Apply to \(space.title) after preview",isOn:$useWorkspace)
-                Toggle("Make this my default for new research workspaces",isOn:$saveAsDefault)
+                Toggle(L("Apply to {0} after preview",space.title),isOn:$useWorkspace)
+                Toggle(L("Make this my default for new research workspaces"),isOn:$saveAsDefault)
             } else {
-                Text("Changes to this default leave existing workspaces and projects untouched.").foregroundStyle(.secondary)
+                Text(L("Changes to this default leave existing workspaces and projects untouched.")).foregroundStyle(.secondary)
             }
             if !error.isEmpty {
                 HStack {
-                    Text(error).foregroundStyle(.red).textSelection(.enabled)
-                    if space != nil { Button("Refresh Preview",action:preview) }
+                    Text(L(error)).foregroundStyle(.red).textSelection(.enabled)
+                    if space != nil { Button(L("Refresh Preview"),action:preview) }
                 }
             }
             HStack {
                 Spacer()
-                Button("Cancel") { model.app?.panels["layout"]?.close() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel")) { model.app?.panels["layout"]?.close() }.keyboardShortcut(.cancelAction)
                 if space != nil && useWorkspace && previewed != text {
-                    Button("Preview Changes",action:preview).buttonStyle(.borderedProminent)
+                    Button(L("Preview Changes"),action:preview).buttonStyle(.borderedProminent)
                 } else {
-                    Button(space != nil && useWorkspace ? "Apply Structure" : "Save Default",action:apply)
+                    Button(L(space != nil && useWorkspace ? "Apply Structure" : "Save Default"),action:apply)
                         .buttonStyle(.borderedProminent).disabled(space != nil && !useWorkspace && !saveAsDefault || text.isEmpty)
                 }
             }
@@ -147,32 +147,32 @@ private struct LayoutFields: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:10) {
-                Text("Projects folder").font(.headline)
+                Text(L("Projects folder")).font(.headline)
                 TextField("projects",text:field("projects")).textFieldStyle(.roundedBorder)
                 Divider()
                 HStack {
-                    Text("Folders per project").font(.headline)
+                    Text(L("Folders per project")).font(.headline)
                     Spacer()
-                    Text("Ignore in Git").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Ignore in Git")).font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(Array(folders.enumerated()),id:\.offset) { _,name in
                     HStack {
                         Text(name).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Toggle("Ignore " + name + " in Git",isOn:Binding(get:{excluded.contains(name)},set:{ on in
+                        Toggle(L("Ignore {0} in Git",name),isOn:Binding(get:{excluded.contains(name)},set:{ on in
                             update(["private":on ? excluded+[name] : excluded.filter{$0 != name}])
-                        })).labelsHidden().help("Exclude from a new .gitignore")
+                        })).labelsHidden().help(L("Exclude from a new .gitignore"))
                         Button {
                             update(["folders":folders.filter{$0 != name},"private":excluded.filter{$0 != name}])
-                        } label:{ Image(systemName:"minus.circle") }.buttonStyle(.plain).help("Remove from template")
+                        } label:{ Image(systemName:"minus.circle") }.buttonStyle(.plain).help(L("Remove from template"))
                     }
                 }
                 HStack {
-                    TextField("Add a folder",text:$newFolder).textFieldStyle(.roundedBorder).onSubmit { add() }
-                    Button("Add",action:add).disabled(!canAdd)
+                    TextField(L("Add a folder"),text:$newFolder).textFieldStyle(.roundedBorder).onSubmit { add() }
+                    Button(L("Add"),action:add).disabled(!canAdd)
                 }
                 Divider()
-                Text("Shared instructions").font(.headline)
+                Text(L("Shared instructions")).font(.headline)
                 TextEditor(text:field("instructions")).frame(minHeight:100).padding(6)
                     .background(Color(nsColor:.textBackgroundColor)).clipShape(RoundedRectangle(cornerRadius:6))
             }.padding(14)
@@ -203,44 +203,46 @@ struct ProjectsView: View {
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Text("Projects").font(.title2.bold())
+                Text(L("Projects")).font(.title2.bold())
                 Spacer()
                 if !structure.isEmpty {
-                    Button("Workspace Structure…") { model.app?.showLayout(space,draft:structure,useDefault:false) }
+                    Button(L("Workspace Structure…")) { model.app?.showLayout(space,draft:structure,useDefault:false) }
                 }
                 Button { model.run { try await refresh() } } label: { Image(systemName:"arrow.clockwise") }
             }
             if !loaded { ProgressView() }
             else if structure.isEmpty {
-                Text("Start a research workspace").font(.headline)
+                Text(L("Start a research workspace")).font(.headline)
                 Form {
                     if !candidate.isEmpty {
-                        Button("Review the structure in this folder…") {
+                        Button(L("Review the structure in this folder…")) {
                             model.app?.showLayout(space,draft:candidate,useDefault:false)
                         }
                     }
                     SetupPicker(model:model,mode:$mode,provider:$provider)
+                    Button(L("Template Interview…")) { model.app?.interview(space) }
+                        .help(L("Design your template in Plan mode"))
                 }.formStyle(.grouped)
                 HStack {
-                    Text("Existing documents stay in place.").foregroundStyle(.secondary)
+                    Text(L("Existing documents stay in place.")).foregroundStyle(.secondary)
                     Spacer()
-                    Button(["plan","chat"].contains(mode) ? "Open Setup Chat" : "Review Structure") {
+                    Button(L(["plan","chat"].contains(mode) ? "Open Setup Chat" : "Review Structure")) {
                         if ["plan","chat"].contains(mode) { model.assist(space,mode:mode,provider:provider) }
                         else { model.app?.showLayout(space,draft:mode=="standard" ? model.builtin : model.structure,useDefault:false) }
                     }.buttonStyle(.borderedProminent)
                 }
             } else {
                 HStack {
-                    TextField(edit.isEmpty ? "New project name" : "Rename " + edit,text:$newName)
+                    TextField(edit.isEmpty ? L("New project name") : L("Rename {0}",edit),text:$newName)
                         .textFieldStyle(.roundedBorder).onSubmit { save() }
-                    if !edit.isEmpty { Button("Cancel") { edit=""; newName="" } }
-                    Button(edit.isEmpty ? "Create Project" : "Rename",action:save)
+                    if !edit.isEmpty { Button(L("Cancel")) { edit=""; newName="" } }
+                    Button(L(edit.isEmpty ? "Create Project" : "Rename"),action:save)
                         .disabled(newName.isEmpty).buttonStyle(.borderedProminent)
                 }
                 HStack {
-                    Text("Project").frame(maxWidth:.infinity,alignment:.leading)
-                    Text("Status").frame(width:85,alignment:.leading)
-                    Text("Last Updated").frame(width:105)
+                    Text(L("Project")).frame(maxWidth:.infinity,alignment:.leading)
+                    Text(L("Status")).frame(width:85,alignment:.leading)
+                    Text(L("Last Updated")).frame(width:105)
                     Spacer().frame(width:80)
                 }.font(.headline).foregroundStyle(.secondary)
                 Divider()
@@ -257,20 +259,20 @@ struct ProjectsView: View {
                                     model.app?.open(model.latest(space),doc:page)
                                 } label: { Label(title,systemImage:"folder") }.buttonStyle(.link)
                                     .frame(maxWidth:.infinity,alignment:.leading)
-                                Text(state).frame(width:85,alignment:.leading)
+                                Text(L(state)).frame(width:85,alignment:.leading)
                                 Text(entry["updated"] as? String ?? "").frame(width:105)
-                                Menu("Actions") {
-                                    Button("Rename…") { edit=title; newName=title }
-                                    if state != "Active" { Button("Mark Active") { change("activate",title) } }
-                                    if state != "Archived" { Button("Archive") { change("archive",title) } }
+                                Menu(L("Actions")) {
+                                    Button(L("Rename…")) { edit=title; newName=title }
+                                    if state != "Active" { Button(L("Mark Active")) { change("activate",title) } }
+                                    if state != "Archived" { Button(L("Archive")) { change("archive",title) } }
                                 }.frame(width:80)
                             }
                             Divider()
                         }
-                        if projects.isEmpty { Text("Create a project to start tracking goals and progress.").foregroundStyle(.secondary) }
+                        if projects.isEmpty { Text(L("Create a project to start tracking goals and progress.")).foregroundStyle(.secondary) }
                     }
                 }
-                Text("Project changes update the managed table in README.md. All projects share one Git repository.").font(.caption).foregroundStyle(.secondary)
+                Text(L("Project changes update the managed table in README.md. All projects share one Git repository.")).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(20).disabled(busy)
         .task { do { try await refresh() } catch { model.report(error) } }
@@ -287,7 +289,7 @@ struct ProjectsView: View {
         if !newName.isEmpty { change(edit.isEmpty ? "new" : "rename",edit.isEmpty ? newName : edit) }
     }
     func change(_ action:String, _ name:String) {
-        if action == "rename" && !model.confirm("Rename \(name)?","This moves the folder. Review links and end running chats in the project before renaming.","Rename") { return }
+        if action == "rename" && !model.confirm(L("Rename {0}?",name),"This moves the folder. Review links and end running chats in the project before renaming.","Rename") { return }
         busy=true
         model.run {
             defer { busy=false }

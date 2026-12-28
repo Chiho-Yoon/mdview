@@ -8,6 +8,12 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
   font:16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif; }
 a { color:var(--link); text-decoration:none; } a:hover { text-decoration:underline; }
 .wrap { display:flex; min-height:100%; }
+.workspace-intro { max-width:39rem; margin:clamp(1em,7vh,6em) auto; }
+.workspace-intro h2 { font-size:1.55em; border:none; }
+.workspace-intro h3 { margin-top:2.4em; font-size:1.1em; }
+.workspace-intro .start-note { display:inline-block; padding:.45em 1em; border-radius:8px; color:white; background:#1166c4; }
+.workspace-intro .start-note:hover { background:#0b56ac; text-decoration:none; }
+.workspace-intro blockquote { padding:0 1em; border-inline-start:3px solid var(--link); color:var(--fg); }
 nav { width:var(--nav-width, 280px); flex:none; background:var(--side); border-right:1px solid var(--line);
   padding:14px 10px; position:sticky; top:0; height:100vh; overflow:auto; font-size:14px; }
 nav a { display:block; padding:3px 8px; border-radius:5px; color:var(--fg);

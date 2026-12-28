@@ -24,6 +24,10 @@ struct SourceControl: View {
     var changes: [JSON] { info["changes"] as? [JSON] ?? [] }
     var trusted: Bool { model.latest(space).trusted }
 
+    func warningText(_ item:JSON) -> String {
+        (item["warning"] as? String ?? "").components(separatedBy:", ").map { L($0) }.joined(separator:", ")
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
@@ -31,14 +35,14 @@ struct SourceControl: View {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
                 if trusted {
-                    Button("Git & GitHub…") { model.app?.showSettings(section:"Git & GitHub") }
-                    Button("Refresh") { load() }
+                    Button(L("Git & GitHub…")) { model.app?.showSettings(section:"Git & GitHub") }
+                    Button(L("Refresh")) { load() }
                 }
             }
             if !trusted {
                 Spacer()
-                Text("Trust this folder to run Git commands. Repository settings and hooks can execute code.").foregroundStyle(.secondary)
-                Button("Trust Folder…") {
+                Text(L("Trust this folder to run Git commands. Repository settings and hooks can execute code.")).foregroundStyle(.secondary)
+                Button(L("Trust Folder…")) {
                     model.run { _ = try await model.setTrust(space,enabled:true) }
                 }
                 Spacer()
@@ -49,9 +53,9 @@ struct SourceControl: View {
                 HSplitView {
                     fileList.frame(minWidth:220,idealWidth:305,maxWidth:420).padding(.trailing,10)
                     VStack(alignment:.leading) {
-                        Text(path.isEmpty ? "Diff" : path).font(.headline).lineLimit(1).truncationMode(.middle)
+                        Text(path.isEmpty ? L("Diff") : path).font(.headline).lineLimit(1).truncationMode(.middle)
                         ScrollView([.vertical,.horizontal]) {
-                            Text(details.isEmpty ? "Choose a file to view changes." : details)
+                            Text(details.isEmpty ? L("Choose a file to view changes.") : details)
                                 .font(.system(.caption,design:.monospaced)).textSelection(.enabled).padding(12)
                         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
                             .background(Color(nsColor:.textBackgroundColor)).clipShape(RoundedRectangle(cornerRadius:8))
@@ -59,29 +63,29 @@ struct SourceControl: View {
                 }
                 Divider()
                 HStack {
-                    TextField("Commit message",text:$message).textFieldStyle(.roundedBorder)
-                    Button("Commit Selected (\(selected.count))") { reviewCommit() }
+                    TextField(L("Commit message"),text:$message).textFieldStyle(.roundedBorder)
+                    Button(L("Commit Selected ({0})",String(selected.count))) { reviewCommit() }
                         .buttonStyle(.borderedProminent).disabled(selected.isEmpty || message.isEmpty)
                 }
             } else {
                 Spacer()
                 if info["repository"] as? Bool == false {
-                    Text("This folder has no Git repository.").foregroundStyle(.secondary)
-                    Button("Initialize Git Repository") { execute("init") }.buttonStyle(.borderedProminent)
+                    Text(L("This folder has no Git repository.")).foregroundStyle(.secondary)
+                    Button(L("Initialize Git Repository")) { execute("init") }.buttonStyle(.borderedProminent)
                 }
                 Spacer()
             }
-            if !feedback.isEmpty { Text(feedback).textSelection(.enabled).lineLimit(4).foregroundStyle(.secondary) }
+            if !feedback.isEmpty { Text(L(feedback)).textSelection(.enabled).lineLimit(4).foregroundStyle(.secondary) }
         }.padding(20).disabled(busy)
         .task(id:trusted) { if trusted { load() } }
         .sheet(isPresented:$showReview) {
             VStack(alignment:.leading,spacing:15) {
-                Text(review == "push" ? "Review outgoing commits" : "Review selected files").font(.title2.bold())
+                Text(L(review == "push" ? "Review outgoing commits" : "Review selected files")).font(.title2.bold())
                 ScrollView { Text(reviewBody).frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled) }
                 HStack {
                     Spacer()
-                    Button("Cancel") { showReview = false }.keyboardShortcut(.cancelAction)
-                    Button(review=="push" ? "Push Commits" : "Commit Locally") {
+                    Button(L("Cancel")) { showReview = false }.keyboardShortcut(.cancelAction)
+                    Button(L(review=="push" ? "Push Commits" : "Commit Locally")) {
                         showReview = false
                         execute(review,["ticket":ticket,"paths":selected.sorted(),"message":message])
                     }.buttonStyle(.borderedProminent)
@@ -96,64 +100,65 @@ struct SourceControl: View {
             Menu {
                 ForEach(info["branches"] as? [String] ?? [],id:\.self) { ref in
                     Button(ref) {
-                        if model.confirm("Switch to \(ref)?","Switching branches can change open files. Save any edits first.","Switch") {
+                        if model.confirm(L("Switch to {0}?",ref),"Switching branches can change open files. Save any edits first.","Switch") {
                             execute("switch",["branch":ref])
                         }
                     }.disabled(ref == active)
                 }
-            } label: { Label(active.isEmpty ? "Detached HEAD" : active,systemImage:"arrow.triangle.branch") }.frame(maxWidth:160)
+            } label: { Label(active.isEmpty ? L("Detached HEAD") : active,systemImage:"arrow.triangle.branch") }.frame(maxWidth:160)
             let remote = info["remote"] as? String ?? ""
-            Text(remote.isEmpty ? "No remote" : remote).lineLimit(1).truncationMode(.middle).help(remote)
+            Text(remote.isEmpty ? L("No remote") : remote).lineLimit(1).truncationMode(.middle).help(remote)
             Spacer()
-            Button(editing ? "Done" : "Configure") { editing.toggle() }
-            Button("Fetch") { execute("fetch") }.disabled(remote.isEmpty)
-            Button("Pull") {
+            Button(L(editing ? "Done" : "Configure")) { editing.toggle() }
+            Button(L("Fetch")) { execute("fetch") }.disabled(remote.isEmpty)
+            Button(L("Pull")) {
                 if model.confirm("Pull from origin?", "Only fast-forward updates are allowed. Save open files first.","Pull") { execute("pull") }
             }.disabled(remote.isEmpty)
-            Button("Push…") { reviewPush() }.disabled(remote.isEmpty)
+            Button(L("Push…")) { reviewPush() }.disabled(remote.isEmpty)
         }
     }
 
     var configuration: some View {
         VStack {
             HStack {
-                TextField("Author name",text:$author)
-                TextField("Author email",text:$email)
-                Button("Save Local Identity") { execute("identity",["name":author,"email":email]) }
+                TextField(L("Author name"),text:$author)
+                TextField(L("Author email"),text:$email)
+                Button(L("Save Local Identity")) { execute("identity",["name":author,"email":email]) }
             }
             HStack {
-                TextField("New branch name",text:$branch)
-                Button("Create and Switch") { execute("branch",["branch":branch]) }.disabled(branch.isEmpty)
+                TextField(L("New branch name"),text:$branch)
+                Button(L("Create and Switch")) { execute("branch",["branch":branch]) }.disabled(branch.isEmpty)
             }
             HStack {
-                TextField("Origin URL (HTTPS or SSH)",text:$url)
-                Button("Set Origin…") {
+                TextField(L("Origin URL (HTTPS or SSH)"),text:$url)
+                Button(L("Set Origin…")) {
                     if model.confirm("Set origin?",url,"Set Origin") { execute("remote",["url":url]) }
                 }.disabled(url.isEmpty)
             }
             if (info["remote"] as? String ?? "").isEmpty {
                 HStack {
-                    TextField("GitHub repository name",text:$repo)
-                    Button("Create Private GitHub Repository…") {
-                        if model.confirm("Create \(repo) on GitHub?", "This creates a private repository under the connected account. Files are pushed separately.","Create") {
+                    TextField(L("GitHub repository name"),text:$repo)
+                    Button(L("Create Private GitHub Repository…")) {
+                        if model.confirm(L("Create {0} on GitHub?",repo), "This creates a private repository under the connected account. Files are pushed separately.","Create") {
                             execute("github",["name":repo])
                         }
-                    }.disabled(repo.isEmpty)
+                    }.disabled(!GitHubName.valid(repo))
                 }
+                if !GitHubName.valid(repo) { Text(GitHubName.help).foregroundStyle(.orange) }
             }
         }.textFieldStyle(.roundedBorder)
     }
 
     var fileList: some View {
         VStack(alignment:.leading) {
-            Text("Changes (\(changes.count))").font(.headline)
+            Text(L("Changes ({0})",String(changes.count))).font(.headline)
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:9) {
                     ForEach(changes.indices,id:\.self) { index in
                         let item = changes[index]
                         let file = item["path"] as? String ?? ""
-                        let reason = item["blocked"] as? String ?? ""
-                        let warning = item["warning"] as? String ?? ""
+                        let reason = L(item["blocked"] as? String ?? "")
+                        let warning = warningText(item)
                         HStack {
                             Toggle("",isOn:Binding(get:{selected.contains(file)},set:{ enabled in
                                 if enabled { selected.insert(file) } else { selected.remove(file) }
@@ -166,7 +171,7 @@ struct SourceControl: View {
                         }
                     }
                 }
-                if changes.isEmpty { Text("Working tree clean").foregroundStyle(.secondary) }
+                if changes.isEmpty { Text(L("Working tree clean")).foregroundStyle(.secondary) }
             }
         }
     }
@@ -190,7 +195,7 @@ struct SourceControl: View {
             author=data["author"] as? String ?? ""
             email=data["email"] as? String ?? ""
             url=data["remote"] as? String ?? ""
-            if repo.isEmpty { repo=space.title.replacingOccurrences(of:" ",with:"-") }
+            if repo.isEmpty { repo=GitHubName.suggest(space.title) }
             selected.removeAll(); details=""; path=""
             if action=="commit" { message=""; feedback="Committed locally. Review outgoing commits before pushing." }
             else if action=="push" { feedback="Pushed the reviewed commits." }
@@ -203,7 +208,7 @@ struct SourceControl: View {
         run("diff",["path":file]) { result in
             path=file
             let item = changes.first { $0["path"] as? String == file }
-            let note = [item?["blocked"],item?["warning"]].compactMap{$0 as? String}.filter{!$0.isEmpty}.joined(separator:"\n")
+            let note = [L(item?["blocked"] as? String ?? ""),warningText(item ?? [:])].filter{!$0.isEmpty}.joined(separator:"\n")
             details=(note.isEmpty ? "" : note+"\n\n") + (result["text"] as? String ?? "")
         }
     }
@@ -211,7 +216,7 @@ struct SourceControl: View {
         run("review",["paths":selected.sorted()]) { data in
             let items = data["items"] as? [JSON] ?? []
             reviewBody=message+"\n\n"+items.map { item -> String in
-                let warning = item["warning"] as? String ?? ""
+                let warning = warningText(item)
                 return (item["path"] as? String ?? "") + (warning.isEmpty ? "" : "\n⚠ " + warning + "\n")
             }.joined(separator:"\n")
             ticket=data["ticket"] as? String ?? ""
@@ -221,8 +226,8 @@ struct SourceControl: View {
     func reviewPush() {
         run("outgoing") { data in
             guard let commits=data["commits"] as? [String],!commits.isEmpty else { feedback="Already up to date."; return }
-            reviewBody = (data["url"] as? String ?? "") + "\nBranch  " + (data["branch"] as? String ?? "")
-                + "\n\nAll \(commits.count) commits below will be shared, including earlier work.\n\n" + commits.joined(separator:"\n\n")
+            reviewBody = (data["url"] as? String ?? "") + "\n" + L("Branch") + "  " + (data["branch"] as? String ?? "")
+                + "\n\n" + L("All {0} commits below will be shared, including earlier work.",String(commits.count)) + "\n\n" + commits.joined(separator:"\n\n")
             ticket=data["ticket"] as? String ?? ""
             review="push"; showReview=true
         }

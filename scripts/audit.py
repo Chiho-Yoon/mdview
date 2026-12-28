@@ -7,12 +7,13 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = (
+    r"frontend/locale/ko\.json",
     r"backend/(?:[a-z]+/)?[a-z_-]+\.py",
     r"frontend/(?:styles/viewer\.css|scripts/(?:[a-z_]+\.js|horse\.json))",
     r"frontend/vendor/(?:[a-zA-Z]+-LICENSE\.txt|(?:katex|marked|purify)\.min\.js|katex\.min\.css)",
     r"frontend/vendor/fonts/KaTeX_[\w-]+\.(?:woff2?|ttf)",
     r"licenses/python/LICENSE\.[a-z0-9-]+\.txt",
-    r"templates/(?:(?:docs|project)/)?(?:[A-Z]+\.md|structure\.json)",
+    r"templates/(?:ko/)?(?:(?:docs|project)/)?(?:[A-Z]+\.md|structure\.json)",
     r"LICENSE|THIRD_PARTY_NOTICES\.md",
 )
 SOURCE = RESOURCES + (

@@ -667,6 +667,14 @@ def claim_runner(rdir, directory=".", event_offset=0):
     return True
 
 
+def runner_current(rdir, provider):
+    changed = store.settings().get(provider + "ChangedAt", 0)
+    if not changed:
+        return True
+    claim = store.read(Path(rdir) / "runner.json", {})
+    return isinstance(claim, dict) and claim.get("started", 0) >= changed
+
+
 def runner_version(rdir):
     try:
         with open(os.path.join(rdir, "runner.json"), encoding="utf-8") as f:
@@ -959,6 +967,8 @@ class Runner:
             self.emit("limits", **self.limits_seen)
 
     def keep_limits(self):
+        if not runner_current(self.rdir, "claude"):
+            return
         try:
             try:
                 with open(self.limits_file, encoding="utf-8") as f:
@@ -1327,7 +1337,7 @@ class Runner:
                 last_poll = now
                 self.poll_inbox()
             if not self.busy and self.queue and now >= self.ready_at:
-                if not store.connected("claude"):
+                if not store.connected("claude") or not runner_current(self.rdir, "claude"):
                     self.queue.clear()
                     self.stopping = True
                     self.emit("note", t="Assistant disconnected. Queued requests were cancelled.")
@@ -1386,14 +1396,19 @@ def dispatch(root, request, sid, operation):
 
 
 def dispatch_session(root, request, sid, operation):
+    if request["op"] == "send" and request.get("kind") not in ("interrupt", "shutdown"):
+        provider = "codex" if sid.startswith(codex_chat.PREFIX) else "claude"
+        changed = store.settings().get(provider + "ChangedAt", 0)
+        if request.get("connection", 0) != changed:
+            return dict(ok=False, error="account_changed")
+        folder = run_dir(root, sid)
+        if runner_alive(folder) and not runner_current(folder, provider):
+            return dict(ok=False, error="previous_account")
+        store.provider(provider)
     if sid.startswith(codex_chat.PREFIX) and request["op"] in ("load", "send"):
-        if request["op"] == "send" and request.get("kind") not in ("interrupt","shutdown"):
-            store.provider("codex")
         return codex_chat.rpc(sys.modules[__name__], root, request)
     else:
         if sid and not sid.startswith(codex_chat.PREFIX):
-            if request["op"] == "send" and request.get("kind") not in ("interrupt", "shutdown"):
-                store.provider("claude")
             path = transcript_path(sid)
             if path:
                 cwd = session_start_dir(path, scan_session(path, None)["cwds"])
@@ -1442,7 +1457,6 @@ def main():
                     clean_trash(root)
                     result = op_list(root, request)
                 elif request["kind"] == "user":
-                    store.provider("codex" if sid.startswith(codex_chat.PREFIX) else "claude")
                     result = dispatch(root, request, sid, operation)
                 else:
                     result = update_chat(root, request, sid)

@@ -8,16 +8,31 @@ Read and edit documents beside an AI conversation in a folder you choose. MDView
 
 MDView Public targets macOS 14 or later. Choose the arm64 disk image for Apple silicon or the x86_64 image for Intel. Open a verified disk image and drag **MDView Public** to Applications. Development builds use a local ad hoc signature. They are for local testing, and macOS may block downloaded copies. Distribute only a Developer ID signed, notarized release.
 
-1. Choose **Open Folder** for an existing directory, **New Workspace** for a fresh folder or **Clone Repository** for an HTTPS or SSH Git URL.
-2. Select a file on the left. Choose **Edit** to change supported UTF-8 text files, or **File → New Document** to create one. Press ⌘S to save locally. A changed file prompts a conflict instead of being overwritten.
-3. Drag the dividers to resize panels. Click a divider to collapse a panel. Open another window with ⌘N or another folder with ⌘O. The folder menu shows recent workspaces.
-4. Use **Trust** only for folders whose contents and configuration you understand. Existing folders and clones open with AI execution and repository operations disabled. A new empty folder created by MDView starts trusted.
+### First launch
+
+1. Choose **English** or **한국어**. Change the language later in **Settings → General**. Save your edits and reopen existing workspace windows to refresh all web controls. Existing files, messages and saved custom templates keep their original text.
+2. Connect Claude Code, OpenAI Codex, both, or neither. MDView asks before installing anything or starting a new sign-in. Follow the official tool in Terminal and your browser. Choose **I know the basics. Go to Welcome** to skip the remaining steps, or choose **Guide Me**.
+3. Pick a folder. A *workspace* is one folder and the chats MDView keeps for that folder. Choose a new folder name and location or browse to an existing one. Nothing is created in that workspace until you finish.
+4. Choose **Empty** to keep your own layout, **Standard research template** for a preview of the included structure, or **Design your own research template** for an interview after setup.
+5. Consider version history. A Git commit records selected changes locally. We strongly recommend connecting GitHub so you can keep a second copy of commits you explicitly push. You can skip this step. A new folder can optionally start with local Git and an empty private GitHub repository. Connecting GitHub alone never uploads a document. For an existing folder, open **Git** after you trust it.
+
+**Try this on your first project.** Write one goal, one decision and the next step in a note. Ask a new chat to read that note before suggesting what to do. Revise the note at the end of the session and commit it with a short explanation. Choosing useful context for the next conversation is one way to practice context engineering.
+
+### Welcome and documents
+
+Press **⇧⌘N** to show Welcome without leaving your current workspace. Choose **New Workspace Wizard** to repeat the guided flow. **Open Folder**, **New Workspace** and **Clone Repository** are the direct routes. Choose a recent folder to return to it. A regular restart opens Welcome unless you enabled **Reopen the last workspace on startup**.
+
+- Select a file on the left. Choose **Edit** to change supported UTF-8 text files or **File → New Document** to create one. Press ⌘S to save locally. A changed file prompts a conflict instead of being overwritten.
+- Drag the dividers to resize panels. Click a divider to collapse a panel. Open another window with ⌘N or another folder with ⌘O.
+- Use **Trust** only for folders whose contents and configuration you understand. Existing folders and clones open with AI execution and repository operations disabled. A new empty folder created by MDView starts trusted.
 
 Documents work offline with the included Python runtime, Marked, KaTeX, fonts and DOMPurify. Reading and editing require no Git installation, AI account or MDView account. Markdown supports inline and display math. PDF uses WebKit. Images support **Copy Image** and **Save Image As**. HTML opens as source with a separate sandboxed preview. LaTeX source is editable. MDView does not compile TeX.
 
 ## Chat
 
-Open **Settings → AI Assistants**. You may connect an existing CLI, choose its executable under **Advanced**, or approve a download from the publisher. **Sign In** opens the provider's official flow in Terminal. Complete any browser steps and check the status in Settings. Use **Connect** for an existing login or to retry. **Disconnect** leaves the CLI login intact. **Sign Out** affects the shared CLI account.
+Welcome shows each assistant's connection status and the name or email its CLI makes available. **Connect** checks an existing sign-in and offers installation or login when needed. **Switch Account** signs out through the official tool before starting a new login. If you cancel, you may stay signed out. **Log Out** and **Switch Account** can affect other apps using the same CLI. End active sessions before changing accounts. Local transcripts remain in their workspace. Copy drafts and reopen the chat after switching accounts to confirm where you are sending them. **Settings → AI Assistants → Disconnect** leaves the CLI's login in place.
+
+Open **Settings → Advanced** to choose a custom CLI. If a Terminal window is still open, finish the prompts there. **Stop Waiting** only stops MDView's status checks. Complete or cancel the actual login in Terminal. MDView never asks you to enter a password or token into a chat.
 
 - Codex uses the [app-server protocol](https://developers.openai.com/codex/app-server/). New conversations default to Read Only. Model, effort, speed and permission controls use the CLI's capabilities. Full Access requires explicit confirmation and can affect files outside the workspace.
 - Claude Code runs as the unmodified official CLI with Manual permissions by default. Users authenticate and pay their own provider directly. Review [Anthropic's terms for integrations](https://code.claude.com/docs/en/legal-and-compliance) before distributing an integration.
@@ -29,7 +44,9 @@ The first connection and live chats use the chosen service. Check the provider's
 
 ## Choose a research structure
 
-Select **New Workspace → Research**, or open **Projects** in a general workspace.
+If you chose **Design your own research template**, finish the GitHub step, select Claude Code or Codex, and choose **Copy & Open Plan Mode**. Paste with ⌘V, edit the prompt and press **Send**. **Open with Draft** fills the prompt without using your clipboard. Neither option sends a message automatically. Answer one question at a time. A short example of your usual work is enough. When the assistant proposes a layout, choose **Review Structure**, check the files and decide whether to save it as your default. If you chose **Design Later**, return through **Projects → Template Interview** in the unconfigured workspace.
+
+The direct **New Workspace → Research** route and **Projects** also offer the original choices.
 
 - **Standard research template** starts with shared instructions, handoffs, a projects folder, project goals and progress, manuscript, reports, scripts, data and outputs. New ignore files exclude data and outputs. Create projects when you are ready.
 - **Design in Plan mode** and **Design in Chat** open an editable prompt. Send it when ready. The assistant first asks how you work. When it proposes a fenced JSON layout, choose **Review Structure** in the title bar. If you reopened the conversation, use **File → Review Research Structure in Chat**.

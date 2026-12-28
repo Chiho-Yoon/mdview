@@ -17,6 +17,9 @@ sys.path.insert(0, str(HERE.parent))
 from server import viewer as m
 from workspace import store
 
+# Use the same UI helper as WebKit when exercising a JS fragment in Node.
+JS_UI = "globalThis.mdviewStrings = {};\n" + m.INTERFACE_JS + "\n"
+
 FAKE = r'''#!/usr/bin/env python3
 import sys,json,time
 from pathlib import Path
@@ -322,7 +325,7 @@ class Tests(unittest.TestCase):
             self.assertIn('aria-label="New '+name+' chat"', page)
             self.assertIn('role="img" aria-label="'+name+'"', page)
         self.assertEqual(re.findall(r'<button data-filter="(\w+)"',page),["All","Codex","Claude"])
-        self.assertIn('<option>All</option><option>Codex</option><option>Claude</option>',page)
+        self.assertIn('<option value="All">All</option><option value="Codex">Codex</option><option value="Claude">Claude</option>',page)
         self.assertLess(page.index('data-filter="Claude"'),page.index('class="trash-link"'))
         self.assertIn('Claude &lt;sample&gt;',page)
         self.assertEqual(page.count('<button data-action="trash"'),2)
@@ -495,7 +498,7 @@ class Tests(unittest.TestCase):
         rows.pop();buttons[1].click();assert.equal(empty.hidden,false);
         buttons[0].click();assert.equal(empty.hidden,true);
         """
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_fable_startup(self):
         from datetime import datetime, timezone
@@ -663,7 +666,7 @@ class Tests(unittest.TestCase):
 
     def test_explicit_chat_links(self):
         # Exercise the actual renderer callbacks without a network dependency on Marked.
-        subprocess.run(["node"],input=m.RENDER_JS+r"""
+        subprocess.run(["node"],input=JS_UI+m.RENDER_JS+r"""
         const assert = require("node:assert/strict");
         let r;
         const marked = {Marked:class {use(opts){r=opts.renderer}}};
@@ -787,7 +790,7 @@ class Tests(unittest.TestCase):
         assert.equal(nodes.length,4);
         assert.equal(nodes[3].text,"Claude OK");
         """
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_stream_resume(self):
         offset=self.wait_partial("stream-test")
@@ -919,7 +922,7 @@ class Tests(unittest.TestCase):
         modelEl.options=[{textContent:"6.3 Astra"},{textContent:"6 Luna"}];
         modelEl.selectedOptions=[modelEl.options[0]]; modelEl.value="a";
         """+meter+slider+turns+checks
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_turn_effort(self):
         self.meter_ui({"a":dict(levels=["low","medium","persistent"],effort="medium",fast=True),
@@ -1138,7 +1141,7 @@ class Tests(unittest.TestCase):
           revise.onclick();assert.equal(modeEl.value,"plan");
         })().catch(e=>{console.error(e);process.exitCode=1});
         """
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_async_choice_ui(self):
         js=m.CHAT_JS
@@ -1170,7 +1173,7 @@ class Tests(unittest.TestCase):
           assert.equal(closed.behavior,"answer");assert.equal(offset,7);
         });
         """
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_async_card_after_exit(self):
         class App(m.Handler):
@@ -1374,7 +1377,7 @@ class Tests(unittest.TestCase):
         assert.equal(waiting.length,0);
         assert.deepEqual(log.children.map(n=>n.value),["reply","second","first"]);
         """
-        subprocess.run(["node"],input=script,text=True,check=True)
+        subprocess.run(["node"],input=JS_UI+script,text=True,check=True)
 
     def test_queue_and_selected_steer(self):
         start=self.rpc("send",kind="user",text="steer-test",effort="medium")

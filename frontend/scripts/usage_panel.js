@@ -34,14 +34,15 @@
           b.classList.toggle("switch", both);
           b.setAttribute("aria-disabled", String(!both));
         }
-        const quota=period==="7d" ? (name==="claude" ? "Fable weekly" : "Codex weekly") :
-          (name==="claude" ? "Claude shared 5-hour" : "Codex 5-hour");
-        b.title=!sample ? "No recent usage data" :
-          quota+" quota: "+label+" remaining"+
-          (firstUse ? "\nThe 5-hour window starts with your first message." : "")+
-          (sample.reset ? "\nResets at "+new Date(sample.reset*1000).toLocaleString("en-US") : "")+
-          (sample.at ? "\nLast updated "+new Date(sample.at*1000).toLocaleString("en-US") : "")+
-          (both ? "\nClick to switch periods" : "");
+        const quota=period==="7d" ? (name==="claude" ? ui("Fable weekly") : ui("Codex weekly")) :
+          (name==="claude" ? ui("Claude shared 5-hour") : ui("Codex 5-hour"));
+        const localTime=seconds => new Date(seconds*1000).toLocaleString(document.documentElement.lang === "ko" ? "ko-KR" : "en-US");
+        b.title=!sample ? ui("No recent usage data") :
+          ui("{0} quota: {1} remaining", quota, label)+
+          (firstUse ? "\n"+ui("The 5-hour window starts with your first message.") : "")+
+          (sample.reset ? "\n"+ui("Resets at {0}",localTime(sample.reset)) : "")+
+          (sample.at ? "\n"+ui("Last updated {0}",localTime(sample.at)) : "")+
+          (both ? "\n"+ui("Click to switch periods") : "");
       });
     }
     const key="mdview-usage-codex";

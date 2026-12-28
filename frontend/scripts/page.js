@@ -161,7 +161,7 @@
       var res = await fetch("/__mdview/finder", {method:"POST", redirect:"error",
         headers:{"X-Mdview-Token":finder.dataset.token,"Content-Type":"text/plain"}, body:path});
       if (!res.ok) throw Error();
-    } catch { window.alert("Could not open this folder in Finder."); }
+    } catch { window.alert(ui("Could not open this folder in Finder.")); }
     finally { finder.disabled = false; }
   });
   var refreshButton = document.getElementById("mdview-refresh");
@@ -187,14 +187,15 @@
     var request = ++listRequest;
     function failed(){
       if (request !== listRequest) return;
-      if (action === "chat") { window.alert("Cannot open the folder for this chat."); return; }
-      if (action === "refresh") { window.alert("Could not refresh the file list."); return; }
+      if (action === "chat") { window.alert(ui("Cannot open the folder for this chat.")); return; }
+      if (action === "refresh") { window.alert(ui("Could not refresh the file list.")); return; }
       location.href = url;
     }
     fetch(url, { cache: "no-store" }).then(function(r){ return r.ok ? r.text() : null; }).then(function(t){
       if (request !== listRequest) return;
       var fresh = t ? new DOMParser().parseFromString(t, "text/html").querySelector("nav") : null;
       if (!fresh) { failed(); return; }
+      translateControls(fresh);
       var keep = navEl.querySelector(".sync");
       Array.prototype.slice.call(navEl.childNodes).forEach(function(n){ if (n !== keep && n !== usagePanel) navEl.removeChild(n); });
       Array.prototype.slice.call(fresh.childNodes).forEach(function(n){

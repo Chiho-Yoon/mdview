@@ -46,14 +46,32 @@ class DistributionTests(unittest.TestCase):
         included = set(p.relative_to(audit.ROOT).as_posix() for p in audit.resources())
         for path in ("frontend/vendor/marked.min.js","frontend/vendor/purify.min.js",
                      "frontend/vendor/katex.min.js","frontend/vendor/fonts/KaTeX_Main-Regular.woff2",
-                     "backend/chat/mdview-chat.py","templates/structure.json",
+                     "backend/chat/mdview-chat.py","templates/structure.json","templates/ko/structure.json",
+                     "templates/ko/docs/SHARED.md","templates/ko/project/PROJECT.md",
+                     "frontend/locale/ko.json","frontend/scripts/interface.js","backend/workspace/language.py",
                      "licenses/python/LICENSE.cpython.txt","LICENSE","THIRD_PARTY_NOTICES.md"):
             self.assertIn(path,included)
-        for forbidden in ("frontend/vendor/config.json","backend/data.json","backend/.env",
+        for forbidden in ("frontend/vendor/config.json","backend/data.json","backend/.env","frontend/marks/Claude.png",
+                          "frontend/marks/BlossomBlack.png","frontend/marks/BlossomWhite.png",
                           "templates/secret.pem","templates/reports/private.pdf","dist/image.dmg",
                           ".build/old/command.py","tests/test_public.py"):
             self.assertFalse(audit.allowed(forbidden,audit.RESOURCES))
         self.assertEqual(set(build.ARCHIVES),{"arm64","x86_64"})
+
+    def test_preview_images_are_local_and_never_enter_releases(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(build, "BUILD", Path(temp).resolve()):
+            root = Path(temp).resolve()
+            with self.assertRaisesRegex(ValueError, "local ad hoc"):
+                build.preview_marks(root, "Developer ID Application: test")
+            with patch.dict(os.environ, RELEASE_URL="https://example.org"):
+                with self.assertRaisesRegex(ValueError, "local ad hoc"):
+                    build.preview_marks(root, "-")
+            self.assertFalse((root/"frontend").exists())
+            (root/"preview-marks").mkdir()
+            (root/"preview-marks/BlossomBlack.png").write_bytes(b"unexpected")
+            with patch.dict(os.environ, RELEASE_URL=""):
+                with self.assertRaisesRegex(ValueError, "Unexpected local preview"):
+                    build.preview_marks(root, "-")
 
     def test_generated_sound(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -95,17 +95,32 @@ final class Model: ObservableObject {
     @Published var structure = ""
     @Published var builtin = ""
     @Published var statuses = [String: String]()
+    @Published var language = ""
+    @Published var setupComplete = false
+    @Published var accounts = [String:String]()
     @Published var tasks = Set<String>()
-    var loginWatch = [String:Task<Void,Never>]()
+    @Published var loginWatch = [String:Task<Void,Never>]()
+    private var refreshNumber = 0
 
     func refresh() async throws {
+        refreshNumber += 1
+        let number = refreshNumber
         let result = try await Backend.call("info")
+        guard number == refreshNumber else { return }
+        let code = result["language"] as? String ?? ""
+        if language != code {
+            Interface.language = code
+            language = code
+            app?.changeLanguage()
+        }
+        setupComplete = result["setupComplete"] as? Bool == true
         recent = (result["recent"] as? [JSON] ?? []).compactMap(Workspace.init)
         let programs = result["tools"] as? [JSON] ?? []
         tools = Dictionary(uniqueKeysWithValues: programs.compactMap { item in
             guard let name = item["name"] as? String else { return nil }
             return (name, item)
         })
+        accounts = accounts.filter { providerEnabled($0.key) }
         defaults = result["settings"] as? [String: String] ?? [:]
         structure = Backend.formatted(result["structure"])
         builtin = Backend.formatted(result["builtin"])
@@ -129,16 +144,16 @@ final class Model: ObservableObject {
         }
         let dialog = NSAlert()
         dialog.messageText = "MDView"
-        dialog.informativeText = error.localizedDescription
+        dialog.informativeText = L(error.localizedDescription)
         dialog.runModal()
     }
 
     func confirm(_ title: String, _ message: String, _ button: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: button)
+        alert.messageText = L(title)
+        alert.informativeText = L(message)
+        alert.addButton(withTitle: L("Cancel"))
+        alert.addButton(withTitle: L(button))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -147,7 +162,7 @@ final class Model: ObservableObject {
         chooser.canChooseFiles = false
         chooser.canChooseDirectories = true
         chooser.canCreateDirectories = true
-        chooser.prompt = prompt
+        chooser.prompt = L(prompt)
         return chooser.runModal() == .OK ? chooser.url?.path : nil
     }
 
@@ -170,7 +185,7 @@ final class Model: ObservableObject {
     }
 
     func setTrust(_ item: Workspace, enabled: Bool) async throws -> Bool {
-        if enabled && !confirm("Trust \(item.title)?", "AI assistants and Git can run commands using this folder’s instructions and configuration. Trust it only if you know its source.\n\n" + item.root, "Trust Folder") { return false }
+        if enabled && !confirm(L("Trust {0}?",item.title), L("AI assistants and Git can run commands using this folder’s instructions and configuration. Trust it only if you know its source.")+"\n\n"+item.root, "Trust Folder") { return false }
         if !enabled && !confirm("Stop trusting this workspace?", "New requests will be blocked. Already running commands may continue. End active processes in Chat first.", "Remove Trust") { return false }
         _ = try await Backend.call("trust", ["id":item.id,"enabled":enabled])
         try await refresh()
@@ -178,8 +193,10 @@ final class Model: ObservableObject {
         return true
     }
 
-    func assist(_ source: Workspace?, mode: String, provider: String, editDefault: Bool = false) {
+    func assist(_ source: Workspace?, mode: String, provider: String, editDefault: Bool = false,
+                fromInterview:Bool = false, paste:Bool = false) {
         guard providerEnabled(provider) else { app?.showSettings(section: "AI Assistants"); return }
+        let interview = fromInterview ? app?.panels["interview"] : nil
         run {
             let item: Workspace
             if let source {
@@ -195,8 +212,9 @@ final class Model: ObservableObject {
             }
             var sid = UUID().uuidString.lowercased()
             if provider == "codex" { sid = "c0de0001" + String(sid.dropFirst(8)) }
-            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)"
+            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)" + (paste ? "&paste=1" : "")
             self.app?.open(self.latest(item), chat: route, setup: true, editDefault:editDefault)
+            interview?.close()
         }
     }
 }

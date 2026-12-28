@@ -23,6 +23,7 @@ extension Viewer {
                     const frame = document.getElementById("doc-frame");
                     const doc = frame?.contentDocument;
                     if (!doc || doc.getElementById("editor")) return;
+                    if (doc.querySelector(".workspace-intro")) { frame.contentWindow.location.reload(); return; }
                     doc.getElementById('mdview-refresh')?.click();
                 })()
                 """)
@@ -40,6 +41,7 @@ extension Viewer {
         if CommandLine.arguments.contains("--render-previews") {
             try await renderPreviews()
         }
+        try await checkSetup(root)
         var cases = [Workspace]()
         for folder in ["Research 한글 中文","Empty"] {
             let response = try await Backend.call("new", ["parent":root.path,"name":folder])
@@ -71,7 +73,8 @@ extension Viewer {
               document.getElementById("doc-frame")?.contentDocument?.body?.innerText?.slice(0,180),
               document.getElementById("chat-frame")?.contentDocument?.body?.innerText?.slice(0,180)]
             """)
-            throw Failure("WebKit check failed: \(code) \(String(describing:summary))")
+            let ready = servers.values.filter { $0.origin != nil }.count
+            throw Failure("WebKit check failed with \(ready)/\(servers.count) servers ready: \(code) \(String(describing:summary))")
         }
         let doc = "document.getElementById('doc-frame')?.contentDocument"
         let chat = "document.getElementById('chat-frame')?.contentDocument"
@@ -79,6 +82,17 @@ extension Viewer {
         try await check(view,"!!\(doc)?.querySelector('main h1') && !!\(doc)?.querySelector('.katex') && !\(doc)?.defaultView.bad")
         try await check(view,"!!\(chat)?.querySelector('.chatlist')")
         try await check(smokeWindows[1],"!!\(doc)?.querySelector('main') && !\(doc)?.querySelector('main h1')")
+        try await check(smokeWindows[1],"\(doc)?.querySelector('.workspace-intro h2')?.textContent === 'Start with one note' && !!\(doc)?.querySelector('a[href=\"mdview://document\"]')")
+        if CommandLine.arguments.contains("--render-previews") { try await snapshot(smokeWindows[1],"empty") }
+        let late = try await Backend.call("new",["parent":root.path,"name":"나의 첫 연구"])
+        guard let personal = Workspace(late) else { throw Failure("Missing additional workspace.") }
+        open(personal)
+        guard let extra = smokeWindows.popLast(), servers.count == 3 else { throw Failure("Missing third workspace.") }
+        try await check(extra,"!!\(doc)?.querySelector('.workspace-intro h2') && !!\(chat)?.querySelector('.chatlist')")
+        guard extra.url?.port != view.url?.port, extra.url?.port != smokeWindows[1].url?.port else {
+            throw Failure("A third folder must have an independent server.")
+        }
+        print("PASS: opening an additional workspace after two other servers are already running")
         try await check(smokeWindows[2],"!!\(doc)?.querySelector('.katex')")
         guard view.url?.port == smokeWindows[2].url?.port, view.url?.port != smokeWindows[1].url?.port else {
             throw Failure("Workspace ports are inconsistent.")
@@ -181,9 +195,113 @@ extension Viewer {
             try await check(sample,"!!\(chat)?.querySelector('.chatlist')")
             try await snapshot(sample,"workspace")
         }
+        try await model.chooseLanguage("ko")
+        try "# Save\n\n다음에 할 일과 판단 근거를 남깁니다.\n\n$x^2$".write(
+            to:folder.appendingPathComponent("Save.md"),atomically:true,encoding:.utf8)
+        try "Save".write(to:folder.appendingPathComponent("Edit"),atomically:true,encoding:.utf8)
+        let pasteRoute = "/__mdview/chat?sid=c0de0001-7777-2222-3333-444444444444&setup=plan&paste=1"
+        open(first,doc:"/Save.md",chat:pasteRoute,setup:true)
+        guard let korean = smokeWindows.last else { throw Failure("Missing Korean window.") }
+        try await check(korean,"\(doc)?.documentElement.lang === 'ko' && \(doc)?.querySelector('main h1')?.textContent === 'Save' && !!\(doc)?.querySelector('.katex')")
+        try await check(korean,"\(doc)?.querySelector('.tools a[href*=edit]')?.textContent === '편집' && Array.from(\(doc).querySelectorAll('nav .row .nm')).some(n => n.textContent.trim() === 'Edit')")
+        try await check(korean,"\(chat)?.querySelector('#chat-mode')?.value === 'plan' && \(chat)?.querySelector('#chat-input')?.placeholder.includes('⌘V') && \(chat)?.querySelector('#chat-send')?.textContent === '전송'")
+        try await check(korean,"""
+            (() => {
+                const d = \(chat), input = d.querySelector("#chat-input");
+                const event = new d.defaultView.Event("paste",{bubbles:true,cancelable:true});
+                Object.defineProperty(event,"clipboardData",{value:{getData:t => t === "text/plain" ? "a".repeat(1500) : "",types:["text/plain"]}});
+                return !input.value && input.dispatchEvent(event) && !d.querySelector("#chat-attach .thumb") &&
+                    !d.querySelector("#chat-log").children.length;
+            })()
+            """)
+        print("PASS: Korean controls, untranslated file names and content, editable Plan paste without automatic send")
+        if CommandLine.arguments.contains("--render-previews") {
+            try await snapshot(korean,"plan-ko")
+            open(personal)
+            let blank = smokeWindows.last!
+            try await check(blank,"\(doc)?.querySelector('.workspace-intro h2')?.textContent === '메모 한 장으로 시작해 보세요' && !!\(chat)?.querySelector('.chatlist')")
+            try await snapshot(blank,"empty-ko")
+            let notesFolder = URL(fileURLWithPath:personal.root)
+            try """
+                # 실험 기록
+
+                **오늘의 목표**  센서의 측정값을 비교해 결과 표를 완성합니다.
+
+                ## 결정과 근거
+
+                원본 데이터는 그대로 두고 결과 표에 단위를 표시합니다.
+                결측값은 평균 계산에서 제외하고 빠진 이유를 함께 적습니다.
+
+                | 센서 | 유효한 측정값 | 평균 |
+                | --- | ---: | ---: |
+                | A | 3 | 22 °C |
+                | B | 2 | 23 °C |
+
+                $$\\bar{x}=\\frac{1}{n}\\sum_{i=1}^{n}x_i$$
+
+                ## 다음에 할 일
+
+                - 원본과 결과 표의 단위를 대조합니다.
+                - 빠진 값이 있는 이유를 실험 노트에서 찾습니다.
+                """.write(to:notesFolder.appendingPathComponent("Notes.md"),atomically:true,encoding:.utf8)
+            open(personal,doc:"/Notes.md")
+            guard let home = smokeWindows.last else { throw Failure("Missing workspace preview.") }
+            try await check(home,"!!\(chat)?.querySelector('.chatlist') && !!\(doc)?.querySelector('.katex')")
+            try await snapshot(home,"workspace-ko")
+        }
+        try await model.chooseLanguage("en")
 
         for server in servers.values { server.stop() }
         try await Task.sleep(for:.milliseconds(650))
+    }
+
+    private func checkSetup(_ root:URL) async throws {
+        guard SetupStep.startup(language:"",complete:false) == .language,
+              SetupStep.startup(language:"ko",complete:false) == .assistants,
+              SetupStep.startup(language:"en",complete:true) == nil,
+              WorkspaceKind.allCases == [.empty,.standard,.design]
+        else { throw Failure("Unexpected setup routing.") }
+        try await model.chooseLanguage("ko")
+        panel("language-test",title:L("Projects")+" — Save",width:400,height:200) { EmptyView() }
+        guard panels["language-test"]?.title == "프로젝트 — Save" else { throw Failure("Incorrect localized title.") }
+        let menu = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+        guard let item = menu.first(where:{$0.action == #selector(welcome(_:))}),
+              item.title == "홈", item.keyEquivalent == "n", item.keyEquivalentModifierMask == [.command,.shift],
+              menu.first(where:{$0.action == #selector(newDocument(_:))})?.keyEquivalent == ""
+        else { throw Failure("Incorrect shortcut for Welcome.") }
+        var draft = SetupDraft(step:.language)
+        draft.advance()
+        draft.advance()
+        guard draft.step == .folder, !draft.canContinue else { throw Failure("Missing setup step.") }
+        draft.name="시험 폴더"
+        draft.parent=root.path
+        try await draft.checkFolder()
+        draft.advance()
+        draft.kind = .design
+        draft.advance()
+        draft.back()
+        guard draft.step == .template,draft.kind == .design,!FileManager.default.fileExists(atPath:draft.destination)
+        else { throw Failure("Preview must not write workspace files.") }
+        draft.advance()
+        draft.github=true; draft.git=true
+        draft.repo=draft.name
+        guard !draft.canContinue else { throw Failure("Invalid remote name.") }
+        draft.repo=draft.suggestedRepo
+        guard draft.repo == "my-workspace", draft.canContinue else { throw Failure("Missing remote suggestion.") }
+        draft.github=false; draft.git=false
+        let space = try await draft.create()
+        try await draft.configureGit(space)
+        try await model.completeSetup()
+        try await model.refresh()
+        let interview = try await Backend.call("interview")
+        guard model.language == "ko", model.setupComplete,
+              (interview["prompt"] as? String)?.contains("한 번에 한 가지") == true,
+              try FileManager.default.contentsOfDirectory(atPath:space.root).isEmpty
+        else { throw Failure("Setup state did not persist.") }
+        try await model.chooseLanguage("en")
+        guard panels["language-test"]?.title == "Projects — Save" else { throw Failure("A window title did not change languages.") }
+        panels["language-test"]?.close()
+        print("PASS: language selection, setup routing, Welcome shortcut, folder preview, interview and preferences")
     }
 
     private func checkProposal(view:WKWebView,space:Workspace) async throws {
@@ -244,7 +362,45 @@ extension Viewer {
             try image.representation(using:.png,properties:[:])?.write(to:path.appendingPathComponent(name+".png"),options:.atomic)
             window.close()
         }
-        try await draw("welcome",720,460){ Welcome(model:model) }
+        try await draw("language",720,600){ SetupWizard(model:model,draft:SetupDraft(step:.language)) }
+        for code in ["ko","en"] {
+            try await model.chooseLanguage(code)
+            let suffix = code == "ko" ? "-ko" : ""
+            try await draw("welcome"+suffix,780,600){ Welcome(model:model) }
+            // Simulated account names are deliberately confined to the screenshot model.
+            let demo = Model()
+            demo.language = code
+            demo.setupComplete = true
+            demo.recent = (code == "ko" ? ["나의 연구","실험 노트","개인 문서"] : ["My Research","Lab Notes","Writing"]).enumerated().map { index, name in
+                Workspace(["id":"sample-\(index)","root":"/Documents/" + name])!
+            }
+            for tool in ["codex","claude","gh","git"] {
+                demo.tools[tool] = ["enabled":true,"path":"/example/" + tool]
+                demo.accounts[tool] = tool == "gh" ? "example" : tool + "@example.org"
+            }
+            try await draw("welcome-connected"+suffix,780,600){ Welcome(model:demo) }
+            let original = NSApp.appearance
+            NSApp.appearance = NSAppearance(named:.aqua)
+            try await draw("welcome-light"+suffix,780,600){ Welcome(model:demo) }
+            NSApp.appearance = original
+            try await draw("general"+suffix,840,590){ SettingsView(model:model,selection:"General") }
+            for step in SetupStep.allCases where step != .language {
+                var draft=SetupDraft(step:step)
+                draft.name = code == "ko" ? "나의 연구" : "My Research"
+                try await draw("step-\(step.rawValue)"+suffix,720,600){ SetupWizard(model:model,draft:draft) }
+            }
+            let fixture = Workspace(["root":"/Documents/Notes","id":String(repeating:"a",count:32),"trusted":true])!
+            try await draw("interview"+suffix,740,665){ Interview(model:model,space:fixture) }
+            try await draw("interview-ready"+suffix,740,665){ Interview(model:demo,space:fixture) }
+            var privateRepo = SetupDraft(step:.history)
+            privateRepo.name = code == "ko" ? "나의 연구" : "My Research"
+            privateRepo.git = true
+            privateRepo.github = true
+            privateRepo.repo = privateRepo.suggestedRepo
+            privateRepo.kind = .design
+            try await draw("github-connected"+suffix,720,600){ SetupWizard(model:demo,draft:privateRepo) }
+            try await draw("research"+suffix,840,590){ SettingsView(model:model,selection:"Research") }
+        }
         try await draw("new-research",640,585){ NewWorkspace(model:model,clone:false,research:true) }
         try await draw("default-structure",820,650){
             LayoutEditor(model:model,space:nil,text:model.builtin,saveAsDefault:true)

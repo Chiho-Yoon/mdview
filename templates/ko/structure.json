@@ -1,0 +1,7 @@
+{
+  "projects": "projects",
+  "folders": ["manuscript", "reports", "scripts", "data", "outputs"],
+  "private": ["data", "outputs"],
+  "files": {"DECISIONS.md": "# 결정과 근거\n", "CONVENTIONS.md": "# 작업 규칙\n"},
+  "instructions": ""
+}

@@ -26,7 +26,8 @@ def info():
         except ValueError:
             exe = ""
         providers.append(dict(name=tool, path=exe, enabled=bool(exe and prefs.get(tool + "Enabled"))))
-    return dict(recent=store.workspaces(), tools=providers, settings={k: str(prefs[k]) for k in
+    return dict(recent=store.workspaces(), tools=providers, language=prefs.get("language",""),
+                setupComplete=prefs.get("setupComplete") is True, settings={k: str(prefs[k]) for k in
                 [*MODES, "codexModel", "claudeModel"] if k in prefs},
                 structure=prefs.get("structure", layout.builtin()), builtin=layout.builtin())
 
@@ -38,13 +39,23 @@ def perform(req):
     if op == "configure":
         values = req["values"]
         for k, value in values.items():
+            if k == "language" and value in ("en", "ko"):
+                continue
+            if k == "setupComplete" and type(value) is bool:
+                continue
             if k in MODES and value in MODES[k]:
                 continue
             if k in ("codexModel", "claudeModel") and isinstance(value, str) and len(value) <= 128:
                 continue
             raise ValueError("Invalid default setting.")
+        if "language" in values:
+            # A reset follows the chosen UI language. A custom layout is kept verbatim.
+            if store.settings().get("structure") == layout.builtin():
+                values["structure"] = layout.builtin(values["language"])
         store.configure(**values)
         return {}
+    if op == "interview":
+        return dict(prompt=layout.assistant_prompt(store.settings().get("structure",layout.builtin())))
     if op == "tool":
         return tools.action(req)
     if op == "default":
@@ -52,11 +63,17 @@ def perform(req):
         return {}
     if op in ("open", "reconnect"):
         return store.register(req["path"], req.get("id") if op == "reconnect" else None)
-    if op in ("new", "clone"):
+    if op in ("new", "clone", "checkFolder"):
         parent = Path(req["parent"]).resolve(strict=True)
         root = parent / layout.name(req["name"])
         if parent == store.support() or store.support() in parent.parents:
             raise ValueError("Choose a different location.")
+        if not parent.is_dir() or not os.access(parent,os.W_OK | os.X_OK):
+            raise ValueError("Choose a folder where you can create files.")
+        if root.exists() or root.is_symlink():
+            raise ValueError("This name is already taken. Choose another name or use the existing folder.")
+        if op == "checkFolder":
+            return dict(path=str(root))
         if op == "clone":
             source.clone(root, req["url"])
             return store.register(root)

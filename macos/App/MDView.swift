@@ -8,6 +8,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     let model = Model.shared
     var windows = [NSWindow]()
     var panels = [String: NSWindow]()
+    private var panelTitles = [String: @MainActor () -> String]()
     var servers = [String: WorkspaceServer]()
     var contexts = [NSWindow: WorkspaceServer]()
     var defaultEditors = Set<NSWindow>()
@@ -17,10 +18,12 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     let testing = Backend.smoke
     var smokeWindows: [WKWebView] = []
     var mostRecent: Workspace?
-    static let chatCategory = UNNotificationCategory(identifier:"mdview.chat", actions:[
-        UNNotificationAction(identifier:"mdview.current", title:"Open in Current Window", options:[.foreground]),
-        UNNotificationAction(identifier:"mdview.new", title:"Open in New Window", options:[.foreground])
-    ], intentIdentifiers:[], options:[])
+    static var chatCategory: UNNotificationCategory {
+        UNNotificationCategory(identifier:"mdview.chat", actions:[
+            UNNotificationAction(identifier:"mdview.current", title:L("Open in Current Window"), options:[.foreground]),
+            UNNotificationAction(identifier:"mdview.new", title:L("Open in New Window"), options:[.foreground])
+        ], intentIdentifiers:[], options:[])
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.app = self
@@ -30,14 +33,16 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             NSApp.activate(ignoringOtherApps:true)
             let center = UNUserNotificationCenter.current()
             center.delegate = self
-            center.setNotificationCategories([Self.chatCategory])
             appearance()
         }
         model.run {
             try await self.model.refresh()
+            self.changeLanguage()
             if self.testing {
                 try await self.smoke()
                 NSApp.terminate(nil)
+            } else if let step = SetupStep.startup(language:self.model.language,complete:self.model.setupComplete) {
+                self.wizard(step)
             } else if UserDefaults.standard.bool(forKey:"reopenLast"), let last = self.model.visible.first,
                       FileManager.default.fileExists(atPath:last.root) {
                 self.model.open(path:last.root)
@@ -129,6 +134,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         for window in windows {
             (window.contentView as? WKWebView)?.evaluateJavaScript("""
                 (() => {
+                  window.mdviewRefreshUsage?.();
                   const f=document.getElementById('chat-frame');
                   const input=f?.contentDocument?.getElementById('chat-input');
                   if (f?.contentWindow.location.pathname === '/__mdview/chats' || (input?.disabled && !input.value))
@@ -170,7 +176,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         if !testing { appearance() }
     }
 
-    func panel<V: View>(_ key: String, title: String, width: CGFloat, height: CGFloat, replace: Bool = false,
+    func panel<V: View>(_ key: String, title: @autoclosure @escaping @MainActor () -> String,
+                       width: CGFloat, height: CGFloat, replace: Bool = false,
                        @ViewBuilder content: () -> V) {
         if let old = panels[key] {
             if !replace { old.makeKeyAndOrderFront(nil); return }
@@ -179,7 +186,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:min(width,screen.width*0.95),height:min(height,screen.height*0.88)),
                               styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
-        window.title = title
+        window.title = title()
+        panelTitles[key] = title
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.contentView = NSHostingView(rootView:content().frame(maxWidth:.infinity,maxHeight:.infinity))
@@ -189,8 +197,35 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         if !testing { window.makeKeyAndOrderFront(nil) }
     }
 
+    func changeLanguage() {
+        makeMenu()
+        if !testing { UNUserNotificationCenter.current().setNotificationCategories([Self.chatCategory]) }
+        for (key, title) in panelTitles { panels[key]?.title = title() }
+    }
+
     @objc func welcome(_ sender: Any?) {
-        panel("welcome", title:"MDView",width:720,height:460) { Welcome(model:model) }
+        if model.language.isEmpty { wizard(.language); return }
+        if panels["welcome"] != nil { model.checkAccounts(["claude","codex"]) }
+        panel("welcome", title:"MDView",width:780,height:600) { Welcome(model:model) }
+        panels["welcome"]?.contentMinSize = NSSize(width:680,height:560)
+    }
+
+    @objc func startWizard(_ sender:Any?) {
+        wizard(model.language.isEmpty ? .language : .assistants)
+    }
+
+    func wizard(_ step:SetupStep) {
+        panel("wizard",title:L("Workspace Setup"),width:720,height:600) {
+            SetupWizard(model:model,draft:SetupDraft(step:step))
+        }
+    }
+
+    func interview(_ space:Workspace) {
+        panels["welcome"]?.close()
+        panel("interview",title:L("Template Interview"),width:740,height:665,replace:true) {
+            Interview(model:model,space:space)
+        }
+        panels["interview"]?.contentMinSize = NSSize(width:640,height:550)
     }
     @objc func openFolder(_ sender: Any?) {
         if let folder = model.chooseFolder() { model.open(path:folder) }
@@ -204,8 +239,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             let root = URL(fileURLWithPath:space.root,isDirectory:true)
             let panel = NSSavePanel()
             panel.nameFieldStringValue = "Untitled.md"
-            panel.prompt = "Create"
-            panel.message = "Choose a new file in " + space.title + ". Existing files are never replaced."
+            panel.prompt = L("Create")
+            panel.message = L("Choose a new file in {0}. Existing files are never replaced.",space.title)
             panel.canCreateDirectories = false
             panel.directoryURL = root
             if let path = try? await view?.evaluateJavaScript("document.getElementById('doc-frame')?.contentWindow.location.pathname") as? String,
@@ -224,31 +259,31 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     @objc func newWorkspace(_ sender: Any?) { createWorkspace(clone:false) }
     @objc func cloneFolder(_ sender: Any?) { createWorkspace(clone:true) }
     func createWorkspace(clone: Bool) {
-        panel("create",title:clone ? "Clone Repository" : "New Workspace",width:640,height:clone ? 400 : 585,replace:true) {
+        panel("create",title:L(clone ? "Clone Repository" : "New Workspace"),width:640,height:clone ? 400 : 585,replace:true) {
             NewWorkspace(model:model,clone:clone)
         }
     }
     @objc func settings(_ sender: Any?) { showSettings(section:"General") }
     func showSettings(section: String) {
         model.run { try await self.model.refresh() }
-        panel("settings", title:"Settings",width:840,height:590,replace:true) {
+        panel("settings", title:L("Settings"),width:840,height:590,replace:true) {
             SettingsView(model:model,selection:section)
         }
     }
     @objc func projects(_ sender: Any?) { if let current { showProjects(current) } else { welcome(nil) } }
     @objc func sourceControl(_ sender: Any?) { if let current { showGit(current) } else { welcome(nil) } }
     func showProjects(_ space: Workspace) {
-        panel("projects"+space.id, title:"Projects — " + space.title,width:750,height:540,replace:true) {
+        panel("projects"+space.id, title:L("Projects")+" — "+space.title,width:750,height:540,replace:true) {
             ProjectsView(model:model,space:space)
         }
     }
     func showGit(_ space: Workspace) {
-        panel("git"+space.id,title:"Source Control — " + space.title,width:920,height:640) {
+        panel("git"+space.id,title:L("Source Control")+" — "+space.title,width:920,height:640) {
             SourceControl(model:model,space:space)
         }
     }
     func showLayout(_ space: Workspace?, draft: String, useDefault: Bool) {
-        panel("layout",title:space.map {"Research Setup — " + $0.title} ?? "Default Research Structure",width:820,height:650,replace:true) {
+        panel("layout",title:space.map {L("Research Setup")+" — "+$0.title} ?? L("Default Research Structure"),width:820,height:650,replace:true) {
             LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault)
         }
     }
@@ -279,7 +314,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     @objc func newViewer(_ sender: Any?) { if let current { open(current) } else { welcome(nil) } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if windows.isEmpty && panels.isEmpty {
-            if let mostRecent, servers[mostRecent.id] != nil { open(model.latest(mostRecent)) }
+            if let step = SetupStep.startup(language:model.language,complete:model.setupComplete) { wizard(step) }
+            else if let mostRecent, servers[mostRecent.id] != nil { open(model.latest(mostRecent)) }
             else { welcome(nil) }
         }
         return true
@@ -299,6 +335,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         }
         if action.navigationType == .linkActivated {
             if url.absoluteString == "mdview://assistants" { showSettings(section:"AI Assistants") }
+            else if url.absoluteString == "mdview://projects" { showProjects(model.latest(server.space)) }
             else if url.absoluteString == "mdview://trust" {
                 model.run { _ = try await self.model.setTrust(server.space,enabled:true) }
             }
@@ -311,6 +348,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         panels = panels.filter { $0.value !== window }
+        panelTitles = panelTitles.filter { panels[$0.key] != nil }
         contexts.removeValue(forKey:window)
         defaultEditors.remove(window)
         windows.removeAll { $0 === window }
@@ -335,18 +373,19 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     private func makeMenu() {
         let bar = NSMenu()
         func menu(_ title: String, _ items: [(String, String, String)]) {
-            let sub = NSMenu(title: title)
-            bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = sub
+            let sub = NSMenu(title: L(title))
+            bar.addItem(withTitle: L(title), action: nil, keyEquivalent: "").submenu = sub
             for (name, action, key) in items {
-                let item = sub.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+                let item = sub.addItem(withTitle: L(name), action: Selector(action), keyEquivalent: key)
+                if action == "welcome:" { item.keyEquivalentModifierMask = [.command,.shift] }
                 if item.action == #selector(NSApplication.terminate(_:)) {
                     item.keyEquivalentModifierMask = [.command, .option]
                 }
             }
         }
         menu("MDView", [("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide MDView", "hide:", "h"), ("Quit MDView", "terminate:", "q")])
-        menu("File", [("Welcome", "welcome:", ""), ("Open Folder…", "openFolder:", "o"),
-                      ("New Document…", "newDocument:", "N"),
+        menu("File", [("Welcome", "welcome:", "n"), ("Open Folder…", "openFolder:", "o"),
+                      ("New Document…", "newDocument:", ""), ("New Workspace Wizard…","startWizard:",""),
                       ("New Workspace…", "newWorkspace:", ""), ("Clone Repository…", "cloneFolder:", ""),
                       ("Source Control…", "sourceControl:", ""), ("Projects…", "projects:", ""), ("Review Research Structure in Chat…", "reviewCurrent:", ""), ("New Window", "newViewer:", "n"), ("Close", "performClose:", "w")])
         menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
@@ -361,8 +400,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L("OK"))
+        alert.addButton(withTitle: L("Cancel"))
         completionHandler(alert.runModal() == .alertFirstButtonReturn)
     }
 
@@ -408,10 +447,10 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             if dirty == false { continue }
             window.makeKeyAndOrderFront(nil)
             let alert = NSAlert()
-            alert.messageText = dirty == nil ? "Cannot check unsaved work." : "You have an unsaved document or draft."
-            alert.informativeText = "Closing will discard unsaved changes."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Discard and Close")
+            alert.messageText = L(dirty == nil ? "Cannot check unsaved work." : "You have an unsaved document or draft.")
+            alert.informativeText = L("Closing will discard unsaved changes.")
+            alert.addButton(withTitle: L("Cancel"))
+            alert.addButton(withTitle: L("Discard and Close"))
             if alert.runModal() != .alertSecondButtonReturn { return false }
         }
         return true

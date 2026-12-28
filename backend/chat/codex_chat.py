@@ -385,7 +385,7 @@ def run(api, root, sid):
     def emit(kind, **fields):
         with lock(folder):
             inbox.emit(kind, **fields)
-            if kind == "limits":
+            if kind == "limits" and api.runner_current(folder, "codex"):
                 with contextlib.suppress(OSError):
                     api.write_json_atomic(api.store.state() / "codex-limits.json",
                                           dict(fields, at=time.time()))
@@ -403,6 +403,8 @@ def run(api, root, sid):
                     inbox.save(state)
                 cwd = api.safe_dir(root, meta["dir"])
             api.store.provider("codex")
+            if not api.runner_current(folder, "codex"):
+                raise ValueError("The account changed. Review queued messages before sending them again.")
             edits = api.overlap.TurnEdits(api, root, folder, cwd, emit)
             edits.reset(msg["mode"] not in ("read-only", "plan"))
             emit("turn_start", ids=[msg["id"]] if "id" in msg else [],

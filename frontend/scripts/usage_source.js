@@ -14,6 +14,7 @@ if (window === window.top) {
       const current = document.getElementById("doc-frame")?.contentWindow || window;
       current.mdviewDrawUsage?.(snapshot);
     }
+    window.mdviewRefreshUsage = refresh;
     refresh();
     setInterval(refresh, 10000);
     document.addEventListener("visibilitychange", refresh);

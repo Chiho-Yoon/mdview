@@ -29,15 +29,34 @@ final class WorkspaceServer {
         try task.run()
         process = task
         let reader = output.fileHandleForReading
+        // Each workspace holds its pipe open for notifications. Read only on
+        // readiness so idle workspaces never occupy a shared blocking reader.
+        let packets = AsyncStream<Data> { stream in
+            stream.onTermination = { _ in reader.readabilityHandler = nil }
+            reader.readabilityHandler = { handle in
+                let data = handle.availableData
+                if data.isEmpty { stream.finish() } else { stream.yield(data) }
+            }
+        }
         Task {
+            defer { reader.readabilityHandler = nil }
+            var buffer = Data()
             do {
-                for try await line in reader.bytes.lines {
+                for await packet in packets {
                     if stopping { return }
-                    if origin == nil {
-                        try await ready(Data(line.utf8))
-                    } else if let alert = try? JSONDecoder().decode(ChatAlert.self, from: Data(line.utf8)) {
-                        await app?.present(alert, space: space)
+                    buffer.append(packet)
+                    while let newline = buffer.firstIndex(of:10) {
+                        let line = Data(buffer[..<newline])
+                        buffer.removeSubrange(...newline)
+                        if line.isEmpty { continue }
+                        if origin == nil {
+                            try await ready(line)
+                        } else if let alert = try? JSONDecoder().decode(ChatAlert.self, from:line) {
+                            await app?.present(alert, space:space)
+                        }
+                        if stopping { return }
                     }
+                    guard buffer.count <= 1_048_576 else { throw Failure("Invalid response from MDView.") }
                 }
                 if !stopping { app?.serverFailed(self, "The document server stopped. Reopen the workspace.") }
             } catch {

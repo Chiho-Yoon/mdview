@@ -21,7 +21,7 @@ MODES = {
 }
 
 INITIALIZE = dict(id="init", method="initialize", params=dict(
-    clientInfo=dict(name="mdview", title="MDView", version="0.2.0"),
+    clientInfo=dict(name="mdview", title="MDView", version="0.3.0"),
     capabilities=dict(experimentalApi=True, requiredHumanApproval=True)))
 QUESTION = "item/tool/requestUserInput"
 COMMAND = "item/commandExecution/requestApproval"

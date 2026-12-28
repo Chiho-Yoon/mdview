@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 from workspace import store
+from workspace.language import text as tr
 
 
 def remote_url(url):
@@ -167,16 +168,16 @@ def diff(root, path):
     if item["code"] == "??":
         f = root / path
         if f.is_symlink():
-            return "Link to " + os.readlink(f)
+            return tr("Link to {0}", os.readlink(f))
         if not f.is_file():
-            return "Nested repository or special file"
+            return tr("Nested repository or special file")
         with f.open("rb") as inp:
             data = inp.read(250001)
     else:
         command = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames"]
         data = git(root, *command, "--cached", "--", path) + git(root, *command, "--", path)
-    return ("Binary file" if b"\0" in data[:8192] else
-            data[:250000].decode(errors="replace") + ("\n… Preview truncated." if len(data) > 250000 else ""))
+    return (tr("Binary file") if b"\0" in data[:8192] else
+            data[:250000].decode(errors="replace") + ("\n" + tr("… Preview truncated.") if len(data) > 250000 else ""))
 
 
 def preview_commit(root, paths):
@@ -184,7 +185,7 @@ def preview_commit(root, paths):
     digest = hashlib.sha256(json.dumps([items, head(root), branch(root)]).encode())
     for item in items:
         if item["blocked"]:
-            raise ValueError(item["path"] + " — " + item["blocked"])
+            raise ValueError(item["path"] + " — " + tr(item["blocked"]))
         file = root / item["path"]
         if file.is_symlink() or file.exists():
             digest.update(str(file.lstat().st_mode).encode())

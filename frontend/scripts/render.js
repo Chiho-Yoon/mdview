@@ -90,7 +90,7 @@ function mdviewChatRenderer(dir) {
     codespan: function (code) {
       var p = mdviewPathOf(code.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
       if (p === null || dir === undefined) return "<code>" + code + "</code>";
-      return '<a class="path-link" href="' + esc(openHref(p)) + '" target="_blank" rel="noopener" title="Open beside the chat (Cmd+click: new window)"><code>' + code + "</code></a>";
+      return '<a class="path-link" href="' + esc(openHref(p)) + '" target="_blank" rel="noopener" title="' + esc(ui("Open beside the chat (Cmd+click: new window)")) + '"><code>' + code + "</code></a>";
     },
     link: function (href, title, text) {
       // Marked already rendered code and images in the label. Strip their

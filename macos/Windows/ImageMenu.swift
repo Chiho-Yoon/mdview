@@ -101,7 +101,7 @@ final class ImageMenu: NSObject, WKScriptMessageHandler {
         guard message.webView?.window != nil else { return }
         let menu = NSMenu()
         for (title, action) in [("Copy Image", #selector(copyImage)), ("Save Image As…", #selector(saveImage))] {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            let item = menu.addItem(withTitle: L(title), action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = message
         }
@@ -166,7 +166,7 @@ final class ImageMenu: NSObject, WKScriptMessageHandler {
 
     private static func report(_ message: String, in window: NSWindow) {
         let alert = NSAlert()
-        alert.messageText = message
+        alert.messageText = L(message)
         alert.beginSheetModal(for: window)
     }
 }

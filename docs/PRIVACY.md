@@ -8,7 +8,7 @@ MDView stores app state under `~/Library/Application Support/MDView/`.
 
 | Location | Contents |
 | --- | --- |
-| `settings.json` | Enabled tools, CLI paths, model and permission defaults, preferred research layout |
+| `settings.json` | Language, first-run completion, enabled tools, connection change timestamps, CLI paths, model and permission defaults, preferred research layout |
 | `workspaces.json` | Workspace IDs, directory identities, paths, trust and recent-list choices |
 | `workspaces/<id>/runs/` | Chat messages, process metadata, local images, tool responses, temporary approvals and diagnostic output |
 | `workspaces/<id>/uploads/` | Files attached to individual conversations |
@@ -20,6 +20,12 @@ Appearance, sound, startup behavior and window settings also use macOS preferenc
 Data is stored as local files with filesystem permissions. MDView does not add application-level encryption. Messages, attachments, previews or CLI errors can contain sensitive information. Protect the Mac and its backups. A local program running as the same user may be able to read these files.
 
 Opening a folder leaves the folder contents alone. Manual document creation and saves, research actions, Git and authorized tools can modify workspace files. Existing hidden app-data folders are excluded from document navigation. MDView does not import earlier application histories or copy CLI authentication files.
+
+The account cards use only display metadata returned by the official tools. The app keeps that metadata in memory and does not add the email or login to settings. It can look up the Finder icon for an installed desktop app using macOS. The icon lookup never starts the desktop app or its CLI. Welcome rechecks the tools you connected. A disconnected tool stays inactive until you choose to set it up.
+
+Switching accounts logs out through the shared CLI and starts login only if logout succeeds. Cancelling the second step can leave you signed out. End active tasks first. Changing the account in MDView invalidates existing chat composers and filters older quota snapshots. It does not remove local workspace history or isolate transcripts by account. Other applications can also change the shared CLI login. Always confirm the intended account before sending sensitive content.
+
+Choosing **Copy Prompt** or **Copy & Open Plan Mode** places the complete interview prompt, including the example from your default template, on the system clipboard. Clipboard managers and Universal Clipboard can retain or transfer it. **Open with Draft** avoids the clipboard. Read the draft before sending. The interview prompt asks the assistant to avoid file access and commands. Review the provider's actual permission settings separately.
 
 ## Services and permissions
 

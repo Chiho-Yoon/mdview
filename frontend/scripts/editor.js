@@ -6,7 +6,7 @@
   function save(){
     if (saving) return;
     if (!dirty()) { location.href = cfg.view; return; }
-    saving = true; btn.disabled = true; msg.textContent = "Saving locally…";
+    saving = true; btn.disabled = true; msg.textContent = ui("Saving locally…");
     fetch(cfg.save, { method: "POST",
       headers: { "Content-Type": "application/json", "X-Mdview-Token": cfg.token },
       body: JSON.stringify({ path: cfg.path, base: cfg.base, content: box.value }) })
@@ -17,15 +17,15 @@
         original = box.value;
         location.href = cfg.view;
       } else if (j.error === "conflict") {
-        msg.textContent = "Not saved. The local file changed. Copy your edits, reload, and edit again.";
+        msg.textContent = ui("Not saved. The local file changed. Copy your edits, reload, and edit again.");
       } else if (j.error === "too_large") {
-        msg.textContent = "Not saved. The file is larger than 2 MB.";
+        msg.textContent = ui("Not saved. The file is larger than 2 MB.");
       } else {
-        msg.textContent = "Could not save. Check the connection and try again. Your text is still here.";
+        msg.textContent = ui("Could not save. Check the connection and try again. Your text is still here.");
       }
     })
     .catch(function(){ saving = false; btn.disabled = false;
-      msg.textContent = "Could not confirm the save. Copy your text and check the connection."; });
+      msg.textContent = ui("Could not confirm the save. Copy your text and check the connection."); });
   }
   btn.addEventListener("click", save);
   document.addEventListener("keydown", function(e){

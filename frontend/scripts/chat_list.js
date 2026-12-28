@@ -33,23 +33,23 @@
   async function purge(rows){
     if (!rows.length) return;
     const question = rows.length === 1
-      ? "Permanently delete this chat?\n“" + rows[0].querySelector(".chat-name").textContent + "”"
-      : "Permanently delete all " + rows.length + " visible chats in Trash?";
-    if (!confirm(question + "\n\nOnly MDView records and attachments are deleted. CLI transcripts are retained. This cannot be undone.")) return;
+      ? ui("Permanently delete this chat?") + "\n“" + rows[0].querySelector(".chat-name").textContent + "”"
+      : ui("Permanently delete all {0} visible chats in Trash?", rows.length);
+    if (!confirm(question + "\n\n" + ui("Only MDView records and attachments are deleted. CLI transcripts are retained. This cannot be undone."))) return;
     const targets = Object.fromEntries(rows.map(row => [row.dataset.sid, Number(row.dataset.stamp)]));
     const controls = document.querySelectorAll(".trash-buttons button, #empty-trash");
     controls.forEach(b => b.disabled = true);
-    feedback.textContent = "Deleting…";
+    feedback.textContent = ui("Deleting…");
     try {
       const response = await fetch(cfg.send, {method:"POST",
         headers:{"Content-Type":"application/json", "X-Mdview-Token":cfg.token},
         body:JSON.stringify({sid:rows[0].dataset.sid, dir:cfg.dir, kind:"purge", targets})});
       const result = await response.json();
       for (const row of rows) if ((result.removed || []).includes(row.dataset.sid)) row.remove();
-      feedback.textContent = result.ok ? "Permanently deleted." :
-        "Some chats could not be deleted. Check for changes or file permissions and reload.";
+      feedback.textContent = result.ok ? ui("Permanently deleted.") :
+        ui("Some chats could not be deleted. Check for changes or file permissions and reload.");
     } catch (e) {
-      feedback.textContent = "Could not confirm deletion. Reload to check.";
+      feedback.textContent = ui("Could not confirm deletion. Reload to check.");
     } finally {
       controls.forEach(b => b.disabled = false);
       paint();
@@ -63,6 +63,7 @@
     editor.innerHTML = '<input aria-label="Chat title" placeholder="Original title" maxlength="160">' +
       '<button data-action="save-title" title="Save title" aria-label="Save title">✓</button>' +
       '<button data-action="cancel-title" title="Cancel" aria-label="Cancel">✕</button>';
+    translateControls(editor);
     const input = editor.querySelector("input");
     input.value = name;
     input.addEventListener("keydown", e => {
@@ -95,7 +96,8 @@
     const input = row.querySelector(".rename-editor input");
     const cancel = row.querySelector('[data-action="cancel-title"]');
     if (input) input.disabled = cancel.disabled = true;
-    if (kind === "trash" && !confirm("Move “" + name + "” to MDView Trash?\nAfter 30 days MDView records and attachments will be removed. CLI originals are retained.")) return;
+    if (kind === "trash" && !confirm(ui("Move “{0}” to MDView Trash?", name) + "\n" +
+      ui("After 30 days MDView records and attachments will be removed. CLI originals are retained."))) return;
     button.disabled = true;
     feedback.textContent = "";
     try {
@@ -104,7 +106,7 @@
         body:JSON.stringify({sid:row.dataset.sid, dir:cfg.dir, kind, title:input ? input.value : undefined})});
       const result = await response.json();
       if (!result.ok) {
-        feedback.textContent = result.error === "running" ? "End the running chat first." : "Chat list changed. Reload and try again.";
+        feedback.textContent = result.error === "running" ? ui("End the running chat first.") : ui("Chat list changed. Reload and try again.");
         button.disabled = false;
         return;
       }
@@ -114,11 +116,11 @@
         return;
       }
       row.remove();
-      feedback.textContent = kind === "trash" ? "Moved to Trash." : "Chat restored.";
+      feedback.textContent = kind === "trash" ? ui("Moved to Trash.") : ui("Chat restored.");
       paint();
     } catch (e) {
       button.disabled = false;
-      feedback.textContent = "Could not confirm the change. Reload to check.";
+      feedback.textContent = ui("Could not confirm the change. Reload to check.");
     } finally {
       if (input) input.disabled = cancel.disabled = button.disabled = false;
     }

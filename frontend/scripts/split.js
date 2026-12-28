@@ -116,7 +116,7 @@
       upBtn.hidden = !paneIsList;
       upBtn.disabled = !paneDir;
       listBtn.querySelector("svg").style.display = paneIsList ? "none" : "";
-      listBtn.querySelector("span").textContent = paneIsList ? "Close" : "Chat List";
+      listBtn.querySelector("span").textContent = paneIsList ? ui("Close") : ui("Chat List");
     } catch (e) {}
   });
   folderBtn.addEventListener("click", function(){
@@ -181,7 +181,7 @@
     if (!same) {
       const page = pane.contentDocument;
       if ((page?.getElementById("chat-input")?.value || page?.querySelector("#chat-attach > *")) &&
-          !confirm("Switch chats and discard your draft and attachments?")) return false;
+          !confirm(ui("Switch chats and discard your draft and attachments?"))) return false;
       paneIsList = false;
       goingBack = false;
       openPane(target.pathname + target.search);
@@ -217,7 +217,7 @@
   window.addEventListener("message", function(e){
     if (e.origin === location.origin && e.source === pane.contentWindow && e.data && e.data.mdview === "chat-folder") {
       folderBtn.dataset.folder = e.data.folder;
-      folderBtn.title = "Show in Files · " + decodeURIComponent(e.data.folder);
+      folderBtn.title = ui("Show in Files · ") + decodeURIComponent(e.data.folder);
       folderBtn.hidden = false;
       return;
     }
