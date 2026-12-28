@@ -501,6 +501,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
                     const editor = page?.getElementById('editor');
                     const prompt = page?.getElementById('interview-prompt');
                     return (editor && editor.value !== editor.defaultValue)
+                        || page?.getElementById('interview-setup')?.dataset.dirty === 'true'
                         || (prompt && prompt.value !== prompt.defaultValue)
                         || !!page?.getElementById('chat-input')?.value
                         || !!page?.querySelector('#chat-attach > *');

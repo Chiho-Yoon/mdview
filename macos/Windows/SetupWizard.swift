@@ -43,7 +43,7 @@ enum WorkspaceKind: String, CaseIterable {
         switch self {
         case .empty: return L("Good for notes or a folder you already use. Keep your own layout and add a template later.")
         case .standard: return L("Start with a README that explains the folders, shared guidelines and how to pick up your work in a new chat. Preview before applying.")
-        case .design: return L("Choose Claude or Codex and a model in this wizard. Plan your folders and workflow together, then review what to create.")
+        case .design: return L("Choose how you usually work. Claude or Codex will help you design a template to reuse across projects.")
         }
     }
     var icon:String { self == .empty ? "folder" : self == .standard ? "books.vertical" : "wand.and.stars" }

@@ -285,10 +285,10 @@ extension Viewer {
             }
             guard let view = session.view else { throw Failure("No embedded chat. \(session.problem)") }
             try await check(view,"""
-                !!document.getElementById('interview-prompt') && !document.querySelector('details').open &&
+                !!document.getElementById('interview-setup') && !document.getElementById('interview-prompt') &&
                 document.getElementById('chat-mode').value === 'plan' && document.getElementById('chat-mode').disabled &&
                 !document.getElementById('meter') && !document.getElementById('meter-horse') &&
-                document.getElementById('chat-model').options.length > 1 && !document.getElementById('chat-send').disabled &&
+                document.getElementById('chat-model').options.length > 1 && document.getElementById('chat-send').disabled &&
                 !document.getElementById('chat-log').children.length
                 """)
             if ko {
@@ -300,46 +300,147 @@ extension Viewer {
             guard view.window === panel, size.height <= 621, size.width <= 741, view.bounds.height > 200 else {
                 throw Failure("Incorrect interview size \(size), web \(view.bounds.size)")
             }
-            if previews { try await captureInterview(panel,view,"interview-ready"+suffix) }
-            _ = try await view.evaluateJavaScript("document.getElementById('interview-prompt').parentElement.open=true")
-            try await check(view,"document.getElementById('interview-prompt').scrollHeight > document.getElementById('interview-prompt').offsetHeight")
-            if previews { try await captureInterview(panel,view,"interview-prompt"+suffix) }
-            // Intercept only the fixture page's submission and event stream. No network or model calls.
-            let ok = try await view.callAsyncJavaScript("""
-                const byId = id => document.getElementById(id), model = byId("chat-model");
-                const requests = [];
+            // Intercept only this fixture page. The real wizard and chat controls still
+            // construct the request, send it and consume the mock provider's stream.
+            func perform(_ script:String, _ args:JSON = [:]) async throws {
+                _ = try await view.callAsyncJavaScript(script,arguments:args,in:nil,contentWorld:.page)
+            }
+            try await perform("""
+                window.byId = id => document.getElementById(id);
+                window.stepIs = n => byId("interview-setup")?.dataset.step === String(n);
+                window.choose = i => document.querySelectorAll(".interview-options input")[i].click();
+                window.tap = id => byId("interview-" + id).click();
+                window.enter = (id,text) => {
+                  const field = byId("interview-" + id);
+                  field.value = text;
+                  field.dispatchEvent(new Event("input"));
+                };
+                window.requests = [];
                 window.fetch = async (url, opts) => {
                   if (url === "/__mdview/chat/send") requests.push(JSON.parse(opts.body));
-                  return {json:async () => ({ok:true,offset:0})};
+                  return {json:async () => window.rejectNext ? {ok:false,error:"unreachable"} : {ok:true,offset:0}};
                 };
                 window.EventSource = class {
                   constructor() { window.fixtureStream = this; }
                   close() {}
                 };
+                window.model = byId("chat-model");
                 model.selectedIndex = 1;
                 model.dispatchEvent(new Event("change"));
-                document.querySelector(".interview-examples button").click();
-                if (!byId("chat-input").value || requests.length) return false;
-                byId("chat-input").value = goal;
-                byId("chat-send").click();
-                await new Promise(resolve => setTimeout(resolve,80));
-                const req = requests[0];
-                if (requests.length !== 1 || req.mode !== 'plan' || req.model !== model.options[1].value ||
-                    !req.text.includes('root README.md') || !req.text.endsWith(goal)) return false;
+                tap("direct");
+                """)
+            try await check(view,"stepIs(4) && !!byId('interview-start') && !requests.length && byId('interview-prompt').value.includes('root README.md')")
+            try await perform("""
+                tap("back"); tap("next"); tap("back"); choose(1); tap("unsure");
+                tap("direct");
+                window.handwritten = "Fixture " + byId("interview-prompt").value;
+                enter("prompt",handwritten);
+                tap("back"); choose(0); tap("direct");
+                """)
+            try await check(view,"byId('interview-start').disabled && byId('interview-prompt').readOnly && !requests.length")
+            try await perform("tap('keep')")
+            try await check(view,"!byId('interview-start').disabled && byId('interview-prompt').value === handwritten")
+            try await perform("tap('back'); tap('unsure'); tap('direct'); tap('reset'); tap('back')")
+            try await check(view,"stepIs(1) && !document.querySelector('.interview-options input:checked') && byId('interview-unsure').checked")
+            try await perform("choose(0); choose(1); choose(7)")
+            try await check(view,"!byId('interview-unsure').checked && byId('interview-setup').dataset.dirty === 'true' && !!document.querySelector('.interview-tip').textContent")
+            if previews { try await captureInterview(panel,view,"interview-ready"+suffix) }
+            panel.setContentSize(NSSize(width:640,height:420))
+            panel.contentView?.layoutSubtreeIfNeeded()
+            try await check(view,"innerWidth <= 640 && document.documentElement.scrollWidth <= innerWidth && byId('interview-next').getBoundingClientRect().bottom <= innerHeight && document.querySelector('.interview-page').scrollHeight > document.querySelector('.interview-page').clientHeight")
+            panel.setContentSize(size)
+            panel.contentView?.layoutSubtreeIfNeeded()
+            try await perform("""
+                tap("next"); choose(1); choose(3); choose(5);
+                const group = byId("interview-group");
+                group.selectedIndex = 3;
+                group.dispatchEvent(new Event("change"));
+                window.groupName = group.value;
+                enter("other", note);
+                window.noteText = note;
+                """, ["note":ko ? "분석을 반복할 때 입력 조건을 남겨요." : "I record input settings for repeated analyses."])
+            try await check(view,"stepIs(2) && !requests.length && !byId('interview-prompt')")
+            if previews { try await captureInterview(panel,view,"interview-methods"+suffix) }
+            try await perform("tap('next'); choose(0); choose(2); choose(4)")
+            try await check(view,"stepIs(3) && !requests.length && !byId('interview-start')")
+            if previews { try await captureInterview(panel,view,"interview-roles"+suffix) }
+            try await perform(#"""
+                tap("next");
+                const original = byId("interview-prompt").value;
+                enter("prompt", original.replace("\n\n{", "\n\n" + extra + "\n\n{"));
+                window.customText = extra;
+                tap("back"); tap("back");
+                """#, ["extra":ko ? "예시는 짧게 보여 주세요." : "Please keep the examples short."])
+            try await check(view,"stepIs(2) && byId('interview-other').value === noteText && byId('interview-group').value === groupName")
+            try await perform("""
+                tap("next");
+                choose(1);
+                window.roleText = document.querySelectorAll(".interview-options label")[1].textContent;
+                tap("next");
+                if (!byId("interview-prompt").value.includes(roleText)) throw Error("Edited instructions hid a new answer");
+                tap("back"); choose(1);
+                window.roleText = document.querySelector(".interview-options label").textContent;
+                tap("next");
+                byId("interview-prompt").dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Enter",ctrlKey:true}));
+                window.reviewed = byId("interview-prompt").value;
+                """)
+            try await check(view,"""
+                stepIs(4) && !requests.length && byId('interview-prompt').scrollHeight > byId('interview-prompt').offsetHeight &&
+                reviewed.includes(roleText) && reviewed.includes(groupName) && reviewed.includes(noteText) &&
+                reviewed.includes(customText) && reviewed.includes('root README.md') && !reviewed.includes('Fixture ') &&
+                byId('interview-start').getBoundingClientRect().bottom <= innerHeight
+                """)
+            if previews {
+                try await captureInterview(panel,view,"interview-prompt"+suffix)
+                guard let prompt = try await view.evaluateJavaScript("window.reviewed") as? String else {
+                    throw Failure("Missing reviewed interview prompt.")
+                }
+                try prompt.write(to:output.appendingPathComponent("interview-\(code).txt"),atomically:true,encoding:.utf8)
+            }
+            try await perform("""
+                enter('prompt','   '); tap('start');
+                if (requests.length) throw Error("Sent an empty prompt");
+                enter('prompt',reviewed);
+                window.rejectNext = true;
+                tap("start"); tap("start");
+                """)
+            try await check(view,"requests.length === 1 && !byId('interview-start').disabled && !model.disabled && byId('interview-prompt').value === reviewed && !!byId('chat-status').textContent && !byId('chat-log').children.length")
+            try await perform("""
+                window.rejectNext = false;
+                requests.length = 0;
+                tap("start"); tap("start");
+                """)
+            try await check(view,"""
+                requests.length === 1 && requests[0].startInterview && requests[0].text === reviewed &&
+                requests[0].mode === 'plan' && requests[0].model === model.options[1].value &&
+                !requests[0].images.length && !requests[0].files.length &&
+                document.querySelector(".msg.user pre").textContent === reviewed &&
+                !byId('interview-setup') && !byId('chat-input').disabled && !byId('chat-input').value &&
+                !byId('chat-send').disabled && !!window.fixtureStream
+                """)
+            try await perform("""
                 let n = 0;
                 window.fixtureEvent = e => window.fixtureStream.onmessage({data:JSON.stringify({o:++n,e})});
-                fixtureEvent({k:"user",t:req.text});
+                fixtureEvent({k:"turn_start",t:reviewed});
                 fixtureEvent({k:"meter",n:555});
                 fixtureEvent({k:"text",id:"first",t:question});
                 fixtureEvent({k:"done",subtype:"success"});
-                return !byId("interview-prompt") && !!document.querySelector("#chat-log .msg:not(.user)") &&
-                    document.querySelector(".msg.user").innerText.includes(goal) &&
-                    !document.querySelector("#meter") && !window.mdviewProposal();
-                """,arguments:["goal":ko ? "두 실험실의 측정 자료를 비교하고 싶어요." : "I want to compare measurements from two labs.",
-                               "question":ko ? "두 실험실의 자료를 비교하는군요. **첫 번째로 만들고 싶은 결과물은 무엇인가요?**\n\n예를 들어 단위를 맞춘 표, 차이를 보여 주는 그래프, 또는 팀에게 보낼 보고서가 있어요." : "What would you like to produce first? For example, a table with consistent units, a plot or a report for your team."],
-                in:nil,contentWorld:.page) as? Bool
-            guard ok == true, !session.canReview else { throw Failure("Interview send or manual review gate failed.") }
+                """,["question":ko ? "새 대화마다 배경 설명을 반복하고, 전에 내린 결정의 이유를 찾기 어려우셨군요. **며칠 뒤 연구를 이어갈 때 가장 먼저 확인하는 기록은 무엇인가요?**\n\n예를 들어 지난번에 멈춘 지점이나 다음 할 일, 분석 조건일 수 있어요." : "You often have to repeat the background and recover the reasons for past decisions. **When you return to research after a few days, what do you look for first?**\n\nFor example, the last step you finished, the next task or the inputs to your analysis."])
+            try await check(view,"""
+                !!document.querySelector("#chat-log .msg:not(.user)") &&
+                document.querySelectorAll(".msg.user").length === 1 &&
+                document.querySelector(".msg.user pre").textContent === reviewed &&
+                !document.querySelector("#meter") && !window.mdviewProposal()
+                """)
+            guard !session.canReview else { throw Failure("Premature review.") }
             if previews { try await captureInterview(panel,view,"interview-chat"+suffix) }
+            try await perform("""
+                byId("chat-input").value = answer;
+                window.replyText = answer;
+                byId("chat-send").click();
+                """,["answer":ko ? "마지막으로 확인한 내용과 다음 할 일이요." : "My last check and the next task."])
+            try await check(view,"requests.length === 2 && !requests[1].startInterview && requests[1].text === replyText && requests[1].mode === 'plan'")
+            try await perform("fixtureEvent({k:'turn_start',t:replyText})")
             _ = try await view.callAsyncJavaScript("""
                 const fence = String.fromCharCode(96).repeat(3);
                 fixtureEvent({k:"text",id:"draft",plan:true,t:fence+"json\\n"+layout+"\\n"+fence});
@@ -364,7 +465,7 @@ extension Viewer {
             layout.close()
             panel.close()
             guard interviewViews[space.id] == nil else { throw Failure("The interview did not close.") }
-            print("PASS: \(code) wizard \(start) → Plan interview \(size), embedded model selection, scrolling, review without writes")
+            print("PASS: \(code) wizard \(start) → Plan interview \(size), workflow choices, edited prompt, single send, retry, reply, review without writes")
         }
         try await model.chooseLanguage("ko")
         let result = try await Backend.call("preview",["id":space.id,"layout":model.builtin])

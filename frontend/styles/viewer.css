@@ -360,22 +360,66 @@ body.embed main:has(#interview-controls) { padding:0 20px; }
   border-radius:12px; font-weight:600; font-size:12px; }
 #interview-controls #chat-model { min-width:120px; max-width:38vw; padding:4px 9px; }
 #interview-controls + #chat-title:empty { display:none; }
-.interview-start { max-width:680px; margin:clamp(12px,6vh,32px) auto 12px; }
-.interview-start h2 { margin:0; padding:0; border:none; font-size:1.27em; }
-.interview-start p { color:var(--sub,var(--muted)); margin:6px 0 14px; line-height:1.6; }
-.interview-start summary, .interview-proposal summary { color:var(--link); cursor:pointer; font-size:14px; }
-.interview-examples { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 18px; }
-.interview-examples button { border:1px solid var(--line); background:var(--side); border-radius:16px;
-  font:inherit; font-size:14px; cursor:pointer; color:var(--fg); padding:4px 12px; }
-.interview-examples button:hover { color:var(--link); background:var(--on); }
-.interview-start:has(details[open]) .interview-examples { display:none; }
+body.embed main:has(#interview-setup) { height:100vh; overflow:hidden; }
+#chat-banner:has(#interview-setup), #interview-setup {
+  flex:1; display:flex; flex-direction:column; min-height:0; }
+#chat-banner:has(#interview-setup) ~ #chat-log,
+#chat-banner:has(#interview-setup) ~ #composer :is(.row, #chat-attach),
+#chat-banner:has(#interview-setup) ~ #composer:has(#chat-status:empty),
+#chat-banner:has(#interview-setup) ~ #composer::before { display:none; }
+#chat-banner:has(#interview-setup) ~ #composer { padding:0 0 8px; }
+#chat-banner:has(#interview-setup) ~ #composer #chat-activity { margin:0; }
+#interview-setup { width:100%; max-width:760px; margin:auto; font-size:14px; line-height:1.4; }
+:lang(ko) #interview-setup, :lang(ko) #interview-prompt { word-break:keep-all; overflow-wrap:anywhere; }
+.interview-page { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column;
+  padding:clamp(8px,3vh,20px) 4px 9px; }
+.interview-page > * { flex:none; }
+.interview-progress { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); font-weight:600; }
+.interview-progress span { width:24px; height:4px; background:var(--line); border-radius:3px; }
+.interview-progress span:first-child { margin-left:5px; }
+.interview-progress .filled { background:var(--link); }
+.interview-page h2 { font-size:20px; border:none; padding:0; margin:6px 0 3px; outline:none; }
+.interview-page p { color:var(--muted); margin:0 0 14px; text-wrap:pretty; }
+.interview-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 9px; }
+.interview-options label, .interview-unsure { display:flex; align-items:center; gap:9px;
+  border-radius:8px; cursor:pointer; padding:7px 10px; }
+.interview-options label { border:1px solid var(--line); background:var(--side); min-height:38px; }
+.interview-options label:hover, .interview-unsure:hover { color:var(--link); }
+.interview-options label:has(:checked) { border-color:var(--link); background:var(--on); }
+#interview-setup input[type=checkbox] { margin:0; width:15px; height:15px; flex:none; }
+.interview-group, .interview-notes { display:flex; align-items:center; gap:12px; margin-top:9px; }
+.interview-group { justify-content:space-between; font-weight:500; }
+.interview-tip { margin:11px 0 0; color:var(--muted); font-size:13px; }
+.interview-unsure { white-space:nowrap; padding-left:11px; }
+#interview-other, #interview-group, #interview-prompt { font:inherit; color:var(--fg); background:var(--side);
+  border:1px solid var(--line); border-radius:7px; padding:6px 10px; min-width:0; }
+#interview-other { flex:1; background:var(--bg); }
+#interview-group { max-width:60%; }
+#interview-prompt { flex:1; min-height:110px; width:100%; padding:10px 13px; line-height:1.55; resize:none; }
+.interview-actions { flex:none; display:flex; align-items:center; gap:10px; padding:11px 4px 13px;
+  border-top:1px solid var(--line); }
+#interview-setup button { background:var(--side); color:var(--fg); font:inherit; font-weight:500;
+  border:1px solid var(--line); border-radius:8px; cursor:pointer; padding:6px 14px; }
+#interview-setup button.link { color:var(--link); background:transparent; border-color:transparent; padding:5px 0; }
+#interview-setup .primary { margin-left:auto; color:white; background:#0869cf; border-color:transparent;
+  font-weight:600; min-width:100px; }
+#interview-setup button:enabled:hover { filter:brightness(1.15); }
+#interview-setup button:disabled { opacity:.5; cursor:default; }
+.interview-conflict { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.interview-conflict span { width:100%; }
+.interview-excerpt { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.interview-message[open] + .interview-excerpt { display:none; }
+@media (max-width:560px) {
+  .interview-options { grid-template-columns:1fr; }
+  .interview-group, .interview-notes { align-items:stretch; flex-direction:column; gap:4px; }
+  #interview-group { max-width:100%; }
+  .interview-actions { flex-wrap:wrap; }
+}
+.interview-proposal summary { color:var(--link); cursor:pointer; font-size:14px; }
 .interview-proposal { border:1px solid var(--line); border-radius:10px; background:var(--side);
   overflow-wrap:anywhere; padding:14px 16px; font-size:14px; }
 .interview-proposal strong { display:block; font-size:16px; margin-bottom:6px; }
 .interview-proposal details { margin-top:10px; }
-#interview-prompt { margin-top:8px; box-sizing:border-box; border:1px solid var(--line);
-  background:var(--side); color:var(--fg); border-radius:8px; padding:12px;
-  font:inherit; font-size:14px; width:100%; height:clamp(90px,31vh,200px); resize:none; }
 #interview-controls ~ #composer { max-width:none; padding:12px 0 16px; }
 #interview-controls ~ #composer .row { flex-wrap:nowrap; margin-top:0; }
 #interview-controls ~ #composer #chat-input { flex:1; min-height:58px; max-height:32vh; resize:none; }

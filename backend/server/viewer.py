@@ -227,7 +227,7 @@ HORSE_FRAMES = json.loads((FRONT / "scripts/horse.json").read_text())
 CHAT_LIST_JS = script("chat_list")
 
 CHAT_JS = script("chat").replace("__METER__", script("meter").replace("__HORSE__", json.dumps(HORSE_FRAMES)))
-INTERVIEW_JS = script("chat").replace("__METER__", """
+INTERVIEW_JS = script("interview") + "\n" + script("chat").replace("__METER__", """
   function previewCodexLook() {}
   function setModelLook() {}
   function setMeter() {}

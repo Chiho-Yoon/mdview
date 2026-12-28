@@ -1406,7 +1406,8 @@ def dispatch(root, request, sid, operation):
 def dispatch_session(root, request, sid, operation):
     if request["op"] == "send" and request.get("kind") not in ("interrupt", "shutdown"):
         provider = "codex" if sid.startswith(codex_chat.PREFIX) else "claude"
-        if store.is_interview(sid):
+        interview = store.is_interview(sid)
+        if interview:
             if request.get("kind") in ("mode", "user"):
                 if request.get("mode") != "plan" or request.get("implement"):
                     return dict(ok=False, error="plan_only")
@@ -1420,6 +1421,15 @@ def dispatch_session(root, request, sid, operation):
         folder = run_dir(root, sid)
         if runner_alive(folder) and not runner_current(folder, provider):
             return dict(ok=False, error="previous_account")
+        if request.get("startInterview") and request.get("kind") == "user":
+            # User sends are serialized across windows. A retry after a lost reply
+            # must not queue the entire interview prompt as another turn.
+            if not interview or request.get("images") or request.get("files"):
+                return dict(ok=False, error="invalid_interview")
+            existing = ((Path(folder) / "codex.json").exists() if provider == "codex"
+                        else transcript_path(sid) or (Path(folder) / "display.json").exists())
+            if existing or runner_alive(folder):
+                return dict(ok=False, error="interview_started")
         store.provider(provider)
     if sid.startswith(codex_chat.PREFIX) and request["op"] in ("load", "send"):
         return codex_chat.rpc(sys.modules[__name__], root, request)

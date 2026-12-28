@@ -77,7 +77,14 @@ class InterviewTests(Isolated):
         self.assertNotIn(b'<option value="full-access">', html)
         ordinary = "c0de0001-" + str(uuid.uuid4())[9:]
         self.assertEqual(server.request(route + ordinary + "&interview=1")[0], 404)
-        self.assertIn(b'id="meter"', server.request(route + ordinary)[1])
+        self.assertIn(b"function mdviewInterview", html)
+        regular = server.request(route + ordinary)[1]
+        self.assertIn(b'id="meter"', regular)
+        self.assertNotIn(b"function mdviewInterview", regular)
+        self.assertEqual(server.send(ordinary,kind="user",startInterview=True,mode="plan",
+                                     text="test")["error"], "invalid_interview")
+        self.assertEqual(server.send(sid,kind="user",startInterview=True,mode="plan",
+                                     text="test",files=[{}])["error"], "invalid_interview")
         for mark in ("BlossomWhite.png","BlossomBlack.png"):
             self.assertEqual(server.request("/__mdview/assets/"+mark),
                              (200, (BASE/"frontend/vendor"/mark).read_bytes()))
@@ -104,10 +111,12 @@ class InterviewTests(Isolated):
         server = self.service()
         for provider, model in (("codex","test-b"),("claude","sonnet")):
             sid = self.session(provider)
-            plan = self.call("interview")["prompt"] + "\n\nplan-check"
-            reply = server.send(sid,kind="user",model=model,mode="plan",text=plan)
+            plan = "Recurring work · Theory\n\n" + self.call("interview")["prompt"] + "\n\nplan-check"
+            start = dict(kind="user",model=model,mode="plan",text=plan,startInterview=True)
+            reply = server.send(sid,**start)
             self.assertTrue(reply["ok"],reply)
             try:
+                self.assertEqual(server.send(sid,**start).get("error"), "interview_started")
                 until = time.monotonic()+10
                 while time.monotonic() < until:
                     result = server.load(sid)
@@ -115,6 +124,9 @@ class InterviewTests(Isolated):
                         break
                     time.sleep(.08)
                 self.assertFalse(result["live"])
+                self.assertFalse(result["new"])
+                self.assertEqual(server.send(sid,**start).get("error"), "interview_started")
+                self.assertEqual([e["t"] for e in result["items"] if e["k"] in ("turn_start","user")], [plan])
                 answers = [event["t"] for event in result["items"] if event["k"]=="text"]
                 self.assertTrue(answers)
                 if provider == "codex":
@@ -142,6 +154,14 @@ class GuideTests(Isolated):
                 self.assertIn(path, guide)
                 self.assertTrue(files[path])
             prompt = self.call("interview")["prompt"]
+            if language == "ko":
+                self.assertIn("여러 연구 프로젝트에서 반복해서 쓸", prompt)
+                self.assertIn("이미 답한 내용은 건너뛰고", prompt)
+                self.assertNotIn("어떤 결과를 만들고 싶은지", prompt)
+            else:
+                self.assertIn("reusable MDView template", prompt)
+                self.assertIn("skip questions I have already answered", prompt)
+                self.assertNotIn("what I want to produce", prompt)
             for phrase in ("root README.md","PROJECT.md","STATUS.md","docs/WORKFLOW.md","docs/SHARED.md","Git","JSON"):
                 self.assertIn(phrase, prompt)
 

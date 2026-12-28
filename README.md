@@ -54,9 +54,10 @@ The first connection and live chats use the chosen service. Check the provider's
 
 **Design your own research template** opens an interview in the same wizard window after the GitHub step.
 
-1. Choose Claude Code or OpenAI Codex and a model. This conversation stays in Plan mode. You can expand and edit the prepared prompt.
-2. Choose an example or describe your goal in a sentence. This is optional. Select **Start Interview** when you are ready to send the prompt. Answer one question at a time.
-3. Ask for changes or choose **Review Structure** to check the proposed folders, shared instructions and files. Only **Apply Structure** writes the new files. You can also save the design as your default.
+1. Choose Claude Code or OpenAI Codex and a model. The conversation stays in Plan mode.
+2. Select recurring problems, the types of research you do, how you organize projects and the roles you want AI to play. For example, if you keep explaining the background in each chat, the assistant can help you decide what to record between sessions. Choose **I’m not sure**, skip a step or use **Go straight to AI design** to jump to the prompt.
+3. Review and edit the full message. **Start Interview** sends exactly that text as the first chat message in this window. Nothing from the questionnaire is sent before you start. You can expand **Interview prompt** in the conversation to see what you sent.
+4. Answer the follow-up questions one at a time. Ask for changes or choose **Review Structure** to check the proposed folders, shared instructions and files. **Apply Structure** writes the new files. You can also save the design as your default.
 
 Use **Design Later** to open the workspace. Return to the interview through **Projects → Template Interview** in the unconfigured workspace. **New Interview** starts over with the selected assistant and keeps the previous conversation in Chat List.
 

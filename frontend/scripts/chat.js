@@ -102,16 +102,25 @@
     }
     plain(text.slice(last));
   }
-  let interviewPrompt = cfg.interview ? cfg.starter : "";
+  let interviewPrompt = !!cfg.interview;
+  let displayedPrompt = null;
   function addUser(ev, queued){
     if (!ev.t && !(ev.images || []).length) return;
+    // The opening message is visible as soon as the server accepts it, even
+    // while the CLI is starting. Skip its first echo from the event stream.
+    if (displayedPrompt !== null && !queued) {
+      const echo = ev.t === displayedPrompt;
+      displayedPrompt = null;
+      if (echo) return;
+    }
     var node = el("div", "msg user");
-    if (interviewPrompt && ev.t && !log.querySelector(".msg.user") && ev.t.startsWith(interviewPrompt)) {
-      const details = el("details","paste");
-      details.append(el("summary","",ui("Interview prompt")), el("pre","source",interviewPrompt));
+    if (interviewPrompt && ev.t && !queued) {
+      // A reopened conversation may have used a different template or edited prompt.
+      interviewPrompt = false;
+      const details = el("details","paste interview-message");
+      details.append(el("summary","",ui("Interview prompt")), el("pre","source",ev.t));
       node.appendChild(details);
-      const goal = ev.t.slice(interviewPrompt.length).trim();
-      if (goal) userText(node, goal);
+      node.appendChild(el("div", "interview-excerpt", ev.t.trim().split("\n")[0]));
     } else if (ev.t) userText(node, ev.t);
     (ev.images || []).forEach(function(ref){
       var img = el("img", "chatimg");
@@ -754,6 +763,7 @@
     reader.readAsDataURL(file);
   }
   document.addEventListener("paste", function(e){
+    if (cfg.interview && input.disabled) return;
     var data = e.clipboardData;
     if (!data) return;
     var plain = data.getData("text/plain") || "";
@@ -777,7 +787,7 @@
   document.addEventListener("dragover", function(e){
     if (!hasFiles(e)) return;
     e.preventDefault();
-    if (cfg.trashed) return;
+    if (cfg.trashed || (cfg.interview && input.disabled)) return;
     e.dataTransfer.dropEffect = "copy";
     composer.classList.add("dropping");
   });
@@ -785,7 +795,7 @@
   document.addEventListener("drop", function(e){
     if (!hasFiles(e)) return;
     e.preventDefault();
-    if (cfg.trashed) return;
+    if (cfg.trashed || (cfg.interview && input.disabled)) return;
     composer.classList.remove("dropping");
     var files = Array.prototype.slice.call(e.dataTransfer.files);
     if (!files.length) return;
@@ -1016,33 +1026,6 @@
       window.webkit?.messageHandlers?.proposalReady?.postMessage(ready);
     }).observe(log,{childList:true,subtree:true,characterData:true});
   }
-  function prepareInterview(){
-    const intro = el("section", "interview-start");
-    intro.append(el("h2","",ui("What would you like to make?")),
-      el("p","",ui("Choose a model and start the interview. Your assistant will ask one question at a time, then suggest a folder tree, a README and a way to hand off your work.")));
-    const details = el("details","");
-    const prompt = el("textarea","");
-    prompt.id = "interview-prompt";
-    prompt.defaultValue = cfg.starter;
-    prompt.setAttribute("aria-label",ui("Interview prompt"));
-    details.append(el("summary","",ui("View or edit the prepared prompt")),prompt);
-    const samples = el("div","interview-examples");
-    for (const example of [ui("Compare measurements"),ui("Organize papers"),ui("Draft a manuscript")]) {
-      const button = el("button","",example);
-      button.type = "button";
-      button.onclick = () => {
-        if (input.value) input.value += "\n";
-        input.value += example;
-        input.dispatchEvent(new Event("input"));
-        input.focus();
-      };
-      samples.append(button);
-    }
-    intro.append(samples, details);
-    banner.appendChild(intro);
-    input.placeholder = ui("Optional · Tell me about your research or just start the interview.");
-    sendBtn.textContent = ui("Start Interview");
-  }
   function planCard(node, text){
     node.classList.add("proposal");
     const actions = el("div", "plan-actions");
@@ -1079,23 +1062,23 @@
   var sending = false;
   // Enter queues. Ctrl+Enter requests delivery to the active turn.
   function send(force, how){
-    if (cfg.trashed || (cfg.interview && (!cfg.connected || input.disabled))) return;
-    var typed = input.value;
-    const prompt = cfg.interview && $("interview-prompt");
-    if (sending || (!typed.trim() && !attachments.length && !prompt)) return;
-    if (prompt && !prompt.value.trim()) {
-      status(ui("Enter an interview prompt before starting."));
-      prompt.parentElement.open = true;
-      prompt.focus();
-      return;
-    }
-    // The input empties now, so anything typed while this is on its way is kept.
+    if (cfg.trashed || sending || (cfg.interview && !cfg.connected)) return;
+    const setup = cfg.interview && $("interview-setup");
+    const prompt = setup && $("interview-prompt");
+    if (how === "interview") {
+      if (!prompt || $("interview-start").disabled) return;
+      if (!prompt.value.trim()) {
+        status(ui("Enter an interview prompt before starting."));
+        prompt.focus();
+        return;
+      }
+      setup.inert = modelEl.disabled = $("interview-start").disabled = true;
+      status(ui("Starting {0}…", provider));
+    } else if (setup || (cfg.interview && input.disabled)) return;
+    // The reviewed text is the first message. Normal replies use only the chat input.
+    var typed = prompt ? prompt.value : input.value;
+    if (!typed.trim() && !attachments.length) return;
     var sent = attachments, text = typed;
-    if (prompt) {
-      interviewPrompt = prompt.value;
-      text = prompt.value + (typed.trim() ? "\n\n" + typed : "");
-      prompt.disabled = true;
-    }
     function of(kind){ return sent.filter(function(a){ return a.kind === kind; }); }
     var images = of("image").map(function(a){ return { media: a.media, data: a.data }; });
     var files = of("file").map(function(a){ return { name: a.name, data: a.data }; });
@@ -1103,7 +1086,12 @@
       text += (text.trim() ? "\n\n" : "") + '<mdview-paste lines="' + lineCount(a.text) + '">\n' + a.text + "\n</mdview-paste>";
     });
     function restore(){
-      if (prompt) prompt.disabled = false;
+      if (prompt && setup.isConnected) {
+        setup.inert = modelEl.disabled = $("interview-start").disabled = false;
+        sendBtn.disabled = true;
+        return;
+      }
+      if (prompt) return;
       input.value = input.value ? typed + "\n" + input.value : typed;
       attachments = sent.concat(attachments);
       showAttachments();
@@ -1113,14 +1101,18 @@
     input.value = "";
     attachments = [];
     showAttachments();
-    post({ sid: cfg.sid, kind: "user", text: text, force: !!force, images: images, files: files, model: modelEl.value || "default", effort: tuning.effort, fast: tuning.fast, mode: modeEl.value, now: how === "now" }).then(function(j){
+    post({sid: cfg.sid, kind: "user", text, startInterview: prompt ? true : undefined,
+      force: !!force, images, files, model: modelEl.value || "default", effort: tuning.effort,
+      fast: tuning.fast, mode: modeEl.value, now: how === "now"}).then(function(j){
       sending = false; sendBtn.disabled = false;
       if (!j.ok) restore();
       if (j.ok) {
         banner.textContent = "";
         if (prompt) {
-          sendBtn.textContent = ui("Send");
-          input.placeholder = ui("Reply to your assistant…");
+          input.disabled = modelEl.disabled = false;
+          addUser({t:text});
+          displayedPrompt = text;
+          input.focus();
         }
         if (j.old_runner) status(ui("This chat's process is an older version. The model, permission mode, and queueing apply from its next start."));
         else if (cfg.codex && j.queued) {
@@ -1134,6 +1126,8 @@
         showTrashNotice();
       } else if (j.error === "account_changed") {
         status(ui("The connection changed. Copy your draft, check the account in Welcome and reopen this chat."));
+      } else if (j.error === "interview_started") {
+        status(ui("This interview has already started. Reopen it to continue. No duplicate was sent."));
       } else if (j.error === "previous_account") {
         status(ui("End the process from the previous connection before sending a new message."));
       } else if (j.error === "in_use") {
@@ -1186,6 +1180,7 @@
     return false;
   }
   document.addEventListener("keydown", function(e){
+    if (cfg.interview && input.disabled) return;
     if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "Enter" || e.code === "Enter")) {
       e.preventDefault();
       // A Korean syllable may still be composing. Leaving the input commits it, so it is sent too.
@@ -1266,14 +1261,18 @@
     if (cfg.interview) {
       titleEl.textContent = "";
       input.placeholder = ui("Reply to your assistant…");
-      if (j.new && !j.trashed && !j.archived && cfg.connected) prepareInterview();
-      if (!j.trashed && !j.archived && cfg.connected) sendBtn.disabled = input.disabled = false;
+      if (!j.trashed && !j.archived && cfg.connected) {
+        if (j.new && !j.live && !j.items.length) {
+          banner.append(mdviewInterview(cfg.starter, el, () => send(false, "interview")));
+        } else sendBtn.disabled = input.disabled = false;
+      }
     } else if (j.new && cfg.starter && !input.value) {
       titleEl.textContent = provider + ui(" · Research setup");
       input.value = cfg.starter;
       compact();
     }
     if (j.omitted) {
+      interviewPrompt = false;
       var more = el("button", "", ui("Show {0} earlier messages", j.omitted));
       more.addEventListener("click", function(){
         var q = new URLSearchParams(location.search);
@@ -1314,7 +1313,7 @@
       input.disabled = true;
     }
     if (j.live) follow(j.offset);
-    input.focus();
+    if (!input.disabled) input.focus();
   })
   .catch(function(){ titleEl.textContent = ui("Could not load this chat."); });
 })();
