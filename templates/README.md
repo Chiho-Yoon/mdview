@@ -1,10 +1,82 @@
 # Research workspace
 
-Create your first project in **Projects**. Write its goal in one sentence in `PROJECT.md`. When you finish, leave a checked result and a concrete next step in `STATUS.md`. In a new conversation, ask the assistant to read both files to pick up where you left off.
+Keep the goals, evidence and progress of related projects in one folder. Claude Code and OpenAI Codex can read the same files. Record a decision here today so a fresh conversation tomorrow can pick up where you stopped.
 
-[Shared instructions](docs/SHARED.md) · [Handoff guide](docs/HANDOFF.md)
+[Shared instructions](docs/SHARED.md) · [Daily workflow](docs/WORKFLOW.md) · [Handoff checklist](docs/HANDOFF.md) · [Project templates](templates/project/)
+
+## Project index
+
+In MDView, enter a name in **Projects** and choose **Create Project**. Your new folder appears under `{{collection}}/`. Creating, renaming or changing a project's status updates the table. Keep your own notes outside the table.
 
 <!-- mdview:projects -->
 | Project | Status | Last Updated |
 | --- | --- | --- |
 <!-- /mdview:projects -->
+
+## Folder structure
+
+`root` is the folder you opened in MDView. The contents of `<name>` appear when you create a project.
+
+```text
+root/
+├── README.md                This guide and project index
+├── AGENTS.md                Entry point for Codex
+├── CLAUDE.md                Entry point for Claude Code
+├── .gitignore               Files and folders to leave out of Git
+├── docs/
+│   ├── SHARED.md            Common instructions for both assistants
+│   ├── WORKFLOW.md          An example from question to report
+│   └── HANDOFF.md           Checks before changing sessions
+├── templates/
+│   ├── structure.json       Initial workspace layout
+│   └── project/             Documents copied to new projects
+└── {{collection}}/
+    └── <name>/
+        ├── TITLE            Project name
+        ├── PROJECT_STATUS   Planning, Active or Archived
+        ├── SOURCE           Initial external source link status
+        ├── AGENTS.md        Project instructions for Codex
+        ├── CLAUDE.md        Project instructions for Claude Code
+        ├── PROJECT.md       Research question, references and validation criteria
+{{project_tree}}
+```
+
+## How it works
+
+### Shared guidelines and project context
+
+[AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) direct both tools to [docs/SHARED.md](docs/SHARED.md). Edit it once to change the shared rules. Record project-specific assumptions and success criteria in `PROJECT.md` and verified progress in `STATUS.md`.
+
+Each assistant has its own conversations and permissions. If you work in parallel, assign different files to each collaborator. Check the evidence behind a previous result before building on it.
+
+### From sources to a report
+
+1. **Start.** Open a chat inside the project folder. Try this request.
+   > Read the shared guidelines and this project's PROJECT.md and STATUS.md. Separate confirmed results from open questions and propose one check to run next.
+2. **Analyze.** Keep inputs separate from derived results. Record where the inputs came from, which method you used and the versions and conditions required to reproduce it.
+3. **Report.** Write a dated note with the question, method, evidence, conclusion and limitations. Link each figure to the input and analysis files behind it.
+4. **Share.** Review the changes in **Git**. Commit only the files you intend to share. Check the destination and outgoing commits before choosing Push separately.
+
+{{ignore_note}} Ignore rules do not protect files Git already tracks. Check [.gitignore](.gitignore) before sharing. MDView stores chats and attachments separately in its local app data.
+
+### Hand off to another session
+
+Follow the [handoff checklist](docs/HANDOFF.md) and update `STATUS.md`. Include the date, goal, evidence inspected, remaining question and one concrete next action.
+
+> Example — I matched the units and verified that both samples have the same size. I have not checked how missing values affect the result. Next, compare the original mean with the mean after dropping incomplete rows.
+
+## Usage
+
+| Task | Where to start | What to record |
+| --- | --- | --- |
+| Start a study | Name the project in **Projects** and open its folder. | Write the question and success criteria in `PROJECT.md`. |
+| Continue previous work | Start a new chat in the project folder. | Check the next action in `STATUS.md` and add what you verified. |
+| Share a change | Select the relevant changes in **Git** and commit them. | State what changed and why in the commit message. |
+
+## Environment
+
+Reading and editing documents works without an AI account or Git. Connect an assistant in **Settings → AI Assistants**. If you use Git, keep one repository at the workspace root for all projects. Record tools, versions and run instructions in each project's `PROJECT.md`. Describe where the inputs live and which access permissions a collaborator will need to reproduce the work on another computer.
+
+## Customize the workspace
+
+Edit [templates/project/](templates/project/) to change documents copied to new projects. Review this folder in **Projects → Workspace Structure**. Use **Settings → Research** to change or reset the default for future workspaces. Existing projects keep their files.

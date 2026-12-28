@@ -6,9 +6,11 @@ struct LayoutEditor: View {
     let space: Workspace?
     @State var text: String
     @State var saveAsDefault: Bool
+    var fromInterview = false
     @State private var changes: [String] = []
     @State private var error = ""
     @State private var previewed = ""
+    @State private var readme = ""
     @State private var busy = false
     @State private var useWorkspace = true
     @State private var rawEditor = false
@@ -59,6 +61,13 @@ struct LayoutEditor: View {
                         if useWorkspace && !changes.isEmpty {
                             Divider()
                             Text(L("Workspace preview")).font(.headline)
+                            if !readme.isEmpty {
+                                DisclosureGroup(L("Preview root README.md")) {
+                                    Text(verbatim:readme).textSelection(.enabled)
+                                        .font(.system(.caption,design:.monospaced))
+                                        .fixedSize(horizontal:false,vertical:true)
+                                }
+                            }
                             ForEach(changes,id:\.self) { change in
                                 Text(L(String(change.prefix(while:{$0 != " "}))) + String(change.drop(while:{$0 != " "}))).foregroundStyle(change.hasPrefix("Keep") ? Color.secondary : Color.primary)
                             }
@@ -90,7 +99,7 @@ struct LayoutEditor: View {
                 }
             }
         }.padding(20).disabled(busy)
-        .onChange(of:text) { _,_ in changes=[]; previewed=""; error="" }
+        .onChange(of:text) { _,_ in changes=[]; readme=""; previewed=""; error="" }
         .onChange(of:useWorkspace) { _,_ in error="" }
         .task { if space != nil { preview() } }
     }
@@ -103,6 +112,7 @@ struct LayoutEditor: View {
             do {
                 let result = try await Backend.call("preview",["id":space.id,"layout":text])
                 changes = result["changes"] as? [String] ?? []
+                readme = result["readme"] as? String ?? ""
                 previewed = text
                 error = ""
             } catch { self.error = error.localizedDescription }
@@ -122,8 +132,9 @@ struct LayoutEditor: View {
                 try await model.refresh()
                 model.app?.panels["layout"]?.close()
                 if let space, useWorkspace {
-                    model.app?.showProjects(space)
                     model.app?.refreshFiles(space)
+                    if fromInterview { model.app?.finishInterview(space,showProjects:true) }
+                    else { model.app?.showProjects(space) }
                 }
             } catch { self.error=error.localizedDescription }
         }

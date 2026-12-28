@@ -58,6 +58,7 @@ class DistributionTests(unittest.TestCase):
                           ".build/old/command.py","tests/test_public.py"):
             self.assertFalse(audit.allowed(forbidden,audit.RESOURCES))
         self.assertEqual(set(build.ARCHIVES),{"arm64","x86_64"})
+        self.assertEqual(release.RELEASE_ARCHES, ("arm64",))
 
     def test_preview_images_are_local_and_never_enter_releases(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(build, "BUILD", Path(temp).resolve()):
@@ -69,7 +70,7 @@ class DistributionTests(unittest.TestCase):
                     build.preview_marks(root, "-")
             self.assertFalse((root/"frontend").exists())
             (root/"preview-marks").mkdir()
-            (root/"preview-marks/BlossomBlack.png").write_bytes(b"unexpected")
+            (root/"preview-marks/Claude.png").write_bytes(b"unexpected")
             with patch.dict(os.environ, RELEASE_URL=""):
                 with self.assertRaisesRegex(ValueError, "Unexpected local preview"):
                     build.preview_marks(root, "-")

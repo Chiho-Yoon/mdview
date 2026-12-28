@@ -160,8 +160,11 @@ iframe.viewer[data-pdf] { display:block; width:100%; flex:1; min-height:0; borde
 .badge { font-size:12px; color:var(--link); margin-left:8px; }
 .provider { display:block; width:19px; height:19px; }
 .chat-row .provider { grid-row:1 / 3; }
-.provider.codex { background:var(--codex-logo) center/contain no-repeat; mix-blend-mode:multiply; }
-@media (prefers-color-scheme:dark) { .provider.codex { filter:invert(1); mix-blend-mode:screen; } }
+.provider.codex { background:url("/__mdview/assets/BlossomBlack.png") center/contain no-repeat;
+  width:32px; height:32px; margin-inline:-5px; flex:none; }
+@media (prefers-color-scheme:dark) {
+  .provider.codex { background-image:url("/__mdview/assets/BlossomWhite.png"); }
+}
 .provider.claude { background:#d97757; clip-path:polygon(
   42% 0,51% 0,52% 36%,66% 6%,74% 10%,60% 40%,90% 19%,96% 27%,65% 46%,
   100% 43%,100% 52%,65% 54%,96% 69%,91% 77%,60% 60%,81% 90%,72% 95%,54% 65%,
@@ -313,16 +316,9 @@ details.tool.err summary { color:#c62828; } details.tool pre { color:var(--fg); 
 #chat-activity { display:flex; justify-content:center; align-items:center; gap:8px; min-height:22px; margin:-11px 0 16px; text-align:center; }
 #chat-activity:has(#chat-status:empty) { display:none; }  /* takes no room while there is nothing to say */
 #chat-status { color:var(--muted); font-size:17px; }
-img#chat-spin + #chat-status { --chat-highlight:#fff; }
+#chat-spin.codex + #chat-status { --chat-highlight:#fff; }
 #chat-spin { display:inline-block; color:#d97757; font-size:20px; line-height:1; animation:chat-pulse 1.1s ease-in-out infinite; }
-img#chat-spin {
-  width:24px; height:auto; flex:none; mix-blend-mode:multiply;
-  transform-origin:49% 50.8%; animation:codex-spin 2.4s linear infinite;
-}
-@keyframes codex-spin { to { transform:rotate(1turn); } }
-@media (prefers-color-scheme: dark) {
-  img#chat-spin { filter:invert(1); mix-blend-mode:screen; }
-}
+#chat-spin.codex { animation:none; }
 #chat-say { display:flex; justify-content:center; align-items:center; gap:8px; min-width:0; }
 /* The meter: an LED panel, dark in both themes like the device it imitates. It always sits in the row
    of buttons, right of the permission menu; the horse runs while a reply does. A phone has no meter. */
@@ -349,10 +345,51 @@ html.mdv-phone #meter { display:none; }
 #chat-status.shimmer { display:inline-block; text-align:left; color:transparent; background:linear-gradient(90deg, var(--muted) 35%, var(--chat-highlight, #d97757) 50%, var(--muted) 65%) 100% 0 / 300% 100%;
   -webkit-background-clip:text; background-clip:text; animation:chat-shimmer 1.6s ease-in-out infinite alternate; }
 @keyframes chat-shimmer { from { background-position:100% 0; } to { background-position:0% 0; } }
-@media (prefers-reduced-motion: reduce) { #chat-spin, img#chat-spin, #chat-status.shimmer { animation:none; } #chat-status.shimmer { color:var(--muted); background:none; } }
+@media (prefers-reduced-motion: reduce) { #chat-spin, #chat-status.shimmer { animation:none; } #chat-status.shimmer { color:var(--muted); background:none; } }
 body.embed { font-size:15px; } body.embed main { padding:10px 14px 0; min-height:100vh; display:flex; flex-direction:column; }
 body.embed #chat-log, body.embed .chatpane { flex:1; }
 body.embed .crumbs { display:none; }
+/* The setup window owns the outer size. Keep the model and reply controls
+   available as the interview grows inside its own WebKit viewport. */
+body.embed main:has(#interview-controls) { padding:0 20px; }
+#interview-controls { position:sticky; top:0; z-index:3; display:flex; align-items:center;
+  gap:9px; background:var(--bg); border-bottom:1px solid var(--line); padding:9px 0;
+  font-size:14px; white-space:nowrap; }
+#interview-controls label { margin-left:auto; color:var(--muted); }
+#interview-controls .plan-badge { color:var(--link); background:var(--on); padding:2px 9px;
+  border-radius:12px; font-weight:600; font-size:12px; }
+#interview-controls #chat-model { min-width:120px; max-width:38vw; padding:4px 9px; }
+#interview-controls + #chat-title:empty { display:none; }
+.interview-start { max-width:680px; margin:clamp(12px,6vh,32px) auto 12px; }
+.interview-start h2 { margin:0; padding:0; border:none; font-size:1.27em; }
+.interview-start p { color:var(--sub,var(--muted)); margin:6px 0 14px; line-height:1.6; }
+.interview-start summary, .interview-proposal summary { color:var(--link); cursor:pointer; font-size:14px; }
+.interview-examples { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 18px; }
+.interview-examples button { border:1px solid var(--line); background:var(--side); border-radius:16px;
+  font:inherit; font-size:14px; cursor:pointer; color:var(--fg); padding:4px 12px; }
+.interview-examples button:hover { color:var(--link); background:var(--on); }
+.interview-start:has(details[open]) .interview-examples { display:none; }
+.interview-proposal { border:1px solid var(--line); border-radius:10px; background:var(--side);
+  overflow-wrap:anywhere; padding:14px 16px; font-size:14px; }
+.interview-proposal strong { display:block; font-size:16px; margin-bottom:6px; }
+.interview-proposal details { margin-top:10px; }
+#interview-prompt { margin-top:8px; box-sizing:border-box; border:1px solid var(--line);
+  background:var(--side); color:var(--fg); border-radius:8px; padding:12px;
+  font:inherit; font-size:14px; width:100%; height:clamp(90px,31vh,200px); resize:none; }
+#interview-controls ~ #composer { max-width:none; padding:12px 0 16px; }
+#interview-controls ~ #composer .row { flex-wrap:nowrap; margin-top:0; }
+#interview-controls ~ #composer #chat-input { flex:1; min-height:58px; max-height:32vh; resize:none; }
+#interview-controls ~ #composer #chat-send { flex:none; background:#0869cf; color:white;
+  border-color:transparent; padding:4px 17px; font-size:14px; font-weight:600; border-radius:8px; }
+#interview-controls ~ #composer #chat-send:disabled { opacity:.48; }
+#interview-controls ~ #composer #chat-status { font-size:14px; }
+@media (max-width:450px) {
+  #interview-controls strong, #interview-controls label { display:none; }
+  #interview-controls #chat-model { margin-left:auto; max-width:55vw; min-width:0; }
+  body.embed main:has(#interview-controls) { padding:0 9px; }
+  #interview-controls ~ #composer .row { flex-wrap:wrap; }
+  #interview-controls ~ #composer #chat-input { min-width:100%; }
+}
 #split-folder, #split-kill { margin-right:auto; white-space:nowrap; }
 #split-folder:has(+ #split-kill:not([hidden])) { margin-right:0; }
 .split { display:flex; height:100vh; } .split.dragging { user-select:none; cursor:col-resize; }

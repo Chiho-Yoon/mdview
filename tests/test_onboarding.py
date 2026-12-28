@@ -82,7 +82,7 @@ class SetupTests(Isolated):
         self.assertIn("[Edit]", header)
         self.assertEqual((self.root/"projects/Edit/PROJECT.md").read_text(), note.read_text())
 
-    def test_copy_and_draft_use_identical_prompt_for_each_provider(self):
+    def test_setup_drafts_respect_provider_and_mode(self):
         server = Service(self.wid)
         self.addCleanup(server.stop)
         original = dict(layout.builtin(), instructions='Test only </script> {0} 그리고 문서')
@@ -93,18 +93,19 @@ class SetupTests(Isolated):
             self.assertIn(text, prompt)
             self.assertTrue(prompt.endswith(json.dumps(original, ensure_ascii=False, indent=2)))
             for prefix in ("c0de0001", "00ab0001"):
-                for paste in (False, True):
-                    path = "/__mdview/chat?sid=" + prefix + "-1234-1234-1234-123456789123&setup=plan"
-                    status, body = server.request(path + ("&paste=1" if paste else ""))
+                for mode in ("plan", "chat"):
+                    path = "/__mdview/chat?sid=" + prefix + "-1234-1234-1234-123456789123&setup=" + mode
+                    status, body = server.request(path)
                     self.assertEqual(status, 200)
                     page = body.decode()
                     self.assertIn('<html lang="'+code+'">', page)
                     self.assertNotIn("Test only </script>", page)
                     start = page.index('{"defaultMode":')
                     cfg, _ = json.JSONDecoder().raw_decode(page[start:])
-                    self.assertEqual(cfg["defaultMode"], "plan")
-                    self.assertIs(cfg["pasteInterview"], paste)
-                    self.assertEqual(cfg["starter"], prompt)
+                    expected = "read-only" if prefix == "c0de0001" else "manual"
+                    self.assertEqual(cfg["defaultMode"], "plan" if mode == "plan" else expected)
+                    self.assertEqual(cfg["starter"], prompt if mode == "plan" else layout.assistant_prompt(original,plan=False))
+                    self.assertEqual("Plan" in cfg["starter"], mode == "plan")
                     self.assertFalse(cfg["connected"])
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertFalse(any((self.data / "chats").glob("**/*.json*")))

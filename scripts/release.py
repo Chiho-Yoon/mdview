@@ -16,6 +16,7 @@ else:
 
 ROOT = build.ROOT
 TAG = "v" + build.VERSION
+RELEASE_ARCHES = ("arm64",)
 
 
 def output(*args):
@@ -64,9 +65,9 @@ def main():
     parser.add_argument("repository",help="GitHub owner/name used to build the release link")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--submit-to-apple",action="store_true",
-                       help="Build and submit both signed disk images to Apple's notary service")
+                       help="Build and submit the signed disk image to Apple's notary service")
     group.add_argument("--github-draft",action="store_true",
-                       help="Upload verified images to a draft release for the existing version tag")
+                       help="Upload the verified image to a draft release for the existing version tag")
     parser.add_argument("--notes",type=Path,help="Reviewed Markdown release notes for the draft")
     args = parser.parse_args()
     if not re.fullmatch(r"[\w-]+/[\w.-]+",args.repository,re.ASCII):
@@ -77,19 +78,19 @@ def main():
     head = output("git","rev-parse","HEAD")
     manifest = ROOT / "dist" / "SHA256SUMS"
     receipt = ROOT / "dist" / "notarized.json"
-    images = [artifact(arch) for arch in build.ARCHIVES]
+    images = [artifact(arch) for arch in RELEASE_ARCHES]
     if args.submit_to_apple:
         if not os.environ.get("SIGN_IDENTITY","").startswith("Developer ID Application: "):
             raise SystemExit("Set SIGN_IDENTITY to the full Developer ID Application identity.")
         profile = os.environ.get("NOTARY_PROFILE")
         if not profile:
             raise SystemExit("Set NOTARY_PROFILE to a stored notarytool keychain profile.")
-        for arch in build.ARCHIVES:
+        for arch in RELEASE_ARCHES:
             notarize(arch,profile,args.repository)
         text = checksums(images)
         manifest.write_text(text)
         receipt.write_text(json.dumps(dict(commit=head,repository=args.repository,checksums=text)))
-        print("Both signed images are notarized. Verify installation on clean Macs before drafting a release.")
+        print("The signed image is notarized. Verify installation on clean Macs before drafting a release.")
         return
     if not args.notes or not args.notes.is_file():
         parser.error("Provide reviewed release notes with --notes.")

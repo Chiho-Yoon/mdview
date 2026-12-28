@@ -859,6 +859,7 @@ class Runner:
         self.rdir = run_dir(root, sid)
         self.edits = overlap.TurnEdits(sys.modules[__name__], root, self.rdir, cwd, self.emit)
         self.sid = sid
+        self.interview = store.is_interview(sid)
         self.claim = os.path.join(self.rdir, "runner.json")
         self.limits_file = os.path.join(store.state(), "limits.json")  # per model: the limits last heard of
         self.root = root
@@ -899,7 +900,8 @@ class Runner:
         self.tasks = set()  # background work that will start a new turn when it ends
         self.stopping = False
         self.stop_at = 0.0
-        command = [store.provider("claude"), "-p", "--permission-mode", "manual", "--verbose", "--input-format", "stream-json",
+        command = [store.provider("claude"), "-p", "--permission-mode", "plan" if self.interview else "manual",
+                   "--verbose", "--input-format", "stream-json",
                    "--output-format", "stream-json", "--include-partial-messages",
                    "--permission-prompt-tool", "stdio", "--permission-prompts", "host",
                    "--append-system-prompt", VIEWER_PROMPT]
@@ -1183,6 +1185,8 @@ class Runner:
             request = self.pending.pop(message.get("id"), None)
             if request is None:
                 return  # already answered, for example from a second window
+            if self.interview and request.get("tool_name") != "AskUserQuestion":
+                message["behavior"] = "deny"
             if message.get("behavior") == "allow":
                 updated = dict(request.get("input") or {})
                 if isinstance(message.get("answers"), dict):
@@ -1269,6 +1273,8 @@ class Runner:
         self.hand_over({"id": message["id"], "text": message["text"], "images": refs, "content": content})
 
     def set_mode(self, mode):
+        if self.interview:
+            mode = "plan"
         if mode in MODES and mode != self.mode:
             self.mode = mode
             self.control({"subtype": "set_permission_mode", "mode": mode})
@@ -1276,6 +1282,8 @@ class Runner:
     def note_mode(self, reported):
         """The CLI changes mode on its own too, for example when a plan is approved."""
         self.mode = "manual" if reported == "default" else reported
+        if self.interview and self.mode != "plan":
+            self.set_mode("plan")
         if self.mode != self.mode_seen:
             self.mode_seen = self.mode
             self.emit("mode", name=self.mode)
@@ -1398,6 +1406,14 @@ def dispatch(root, request, sid, operation):
 def dispatch_session(root, request, sid, operation):
     if request["op"] == "send" and request.get("kind") not in ("interrupt", "shutdown"):
         provider = "codex" if sid.startswith(codex_chat.PREFIX) else "claude"
+        if store.is_interview(sid):
+            if request.get("kind") in ("mode", "user"):
+                if request.get("mode") != "plan" or request.get("implement"):
+                    return dict(ok=False, error="plan_only")
+            if request.get("kind") == "perm":
+                request.pop("always", None)
+                if provider == "codex" and request.get("behavior") in ("allow", "similar"):
+                    return dict(ok=False, error="plan_only")
         changed = store.settings().get(provider + "ChangedAt", 0)
         if request.get("connection", 0) != changed:
             return dict(ok=False, error="account_changed")

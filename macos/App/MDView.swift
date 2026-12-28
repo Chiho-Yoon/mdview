@@ -8,6 +8,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     let model = Model.shared
     var windows = [NSWindow]()
     var panels = [String: NSWindow]()
+    var interviewViews = [String: InterviewSession]()
     private var panelTitles = [String: @MainActor () -> String]()
     var servers = [String: WorkspaceServer]()
     var contexts = [NSWindow: WorkspaceServer]()
@@ -61,21 +62,24 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         if let w = notification.object as? NSWindow, contexts[w] != nil { lastActive = w }
     }
 
+    func workspaceServer(_ space: Workspace) throws -> WorkspaceServer {
+        if let previous = servers[space.id], previous.space.root != space.root {
+            if contexts.values.contains(where: { $0 === previous }) || interviewViews.values.contains(where: { $0.server === previous }) {
+                throw Failure("Close windows at the old location, then reopen this workspace.")
+            }
+            previous.stop()
+            servers.removeValue(forKey: space.id)
+        }
+        if let existing = servers[space.id] { return existing }
+        let server = WorkspaceServer(space:space,app:self)
+        try server.start()
+        servers[space.id] = server
+        return server
+    }
+
     func open(_ space: Workspace, doc: String = "/", chat: String? = nil, setup: Bool = false, editDefault: Bool = false) {
         do {
-            if let previous = servers[space.id], previous.space.root != space.root {
-                if contexts.values.contains(where: { $0 === previous }) {
-                    throw Failure("Close windows at the old location, then reopen this workspace.")
-                }
-                previous.stop()
-                servers.removeValue(forKey: space.id)
-            }
-            if servers[space.id] == nil {
-                let server = WorkspaceServer(space:space,app:self)
-                try server.start()
-                servers[space.id] = server
-            }
-            guard let server = servers[space.id] else { return }
+            let server = try workspaceServer(space)
             mostRecent = space
             let view = makeWindow(server, setup:setup)
             if editDefault, let window = view.window { defaultEditors.insert(window) }
@@ -184,18 +188,30 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             if !replace { old.makeKeyAndOrderFront(nil); return }
             old.close()
         }
-        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
-        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:min(width,screen.width*0.95),height:min(height,screen.height*0.88)),
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:width,height:height),
                               styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
         window.title = title()
         panelTitles[key] = title
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.contentView = NSHostingView(rootView:content().frame(maxWidth:.infinity,maxHeight:.infinity))
-        window.contentMinSize = NSSize(width:min(width,640),height:min(height,420))
-        window.center()
+        setPanelContent(window,width:width,height:height,content:content())
         panels[key] = window
         if !testing { window.makeKeyAndOrderFront(nil) }
+    }
+
+    private func setPanelContent<V:View>(_ window:NSWindow, width:CGFloat, height:CGFloat, content:V) {
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width:1280,height:800)
+        let size = NSSize(width:min(width,screen.width*0.95),height:min(height,screen.height*0.82))
+        let host = NSHostingView(rootView:content.frame(maxWidth:.infinity,maxHeight:.infinity))
+        // A ScrollView's ideal height can change when a long prompt arrives.
+        // AppKit owns the window size. Only the content inside it should scroll.
+        host.sizingOptions = []
+        host.frame = NSRect(origin:.zero,size:size)
+        host.autoresizingMask = [.width,.height]
+        window.contentView = host
+        window.contentMinSize = NSSize(width:min(size.width,640),height:min(size.height,420))
+        window.setContentSize(size)
+        window.center()
     }
 
     func changeLanguage() {
@@ -221,12 +237,40 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         }
     }
 
-    func interview(_ space:Workspace) {
+    func interview(_ space:Workspace, continuingWizard:Bool = false) {
         panels["welcome"]?.close()
-        panel("interview",title:L("Template Interview"),width:740,height:665,replace:true) {
-            Interview(model:model,space:space)
+        let key = "interview"+space.id
+        let wizard = continuingWizard ? panels.removeValue(forKey:"wizard") : nil
+        if let old = panels[key] {
+            wizard?.close()
+            if !testing { old.makeKeyAndOrderFront(nil) }
+            return
         }
-        panels["interview"]?.contentMinSize = NSSize(width:640,height:550)
+        let session = InterviewSession()
+        interviewViews[space.id] = session
+        let content = Interview(model:model,space:space,session:session)
+        if let wizard {
+            panelTitles.removeValue(forKey:"wizard")
+            panelTitles[key] = { L("Template Interview") }
+            wizard.title = L("Template Interview")
+            panels[key] = wizard
+            setPanelContent(wizard,width:740,height:620,content:content)
+        } else {
+            panel(key,title:L("Template Interview"),width:740,height:620) { content }
+        }
+    }
+    func finishInterview(_ space:Workspace, showProjects:Bool = false) {
+        guard let panel = panels["interview"+space.id] else { return }
+        model.run {
+            guard await self.canDiscard([panel]) else { return }
+            panel.close()
+            if let old = self.windows.last(where:{ self.contexts[$0]?.space.id == space.id }) {
+                if !self.testing { old.makeKeyAndOrderFront(nil) }
+            } else {
+                self.open(self.model.latest(space))
+            }
+            if showProjects { self.showProjects(space) }
+        }
     }
     @objc func openFolder(_ sender: Any?) {
         if let folder = model.chooseFolder() { model.open(path:folder) }
@@ -283,32 +327,42 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             SourceControl(model:model,space:space)
         }
     }
-    func showLayout(_ space: Workspace?, draft: String, useDefault: Bool) {
+    func showLayout(_ space: Workspace?, draft: String, useDefault: Bool, fromInterview:Bool = false) {
         panel("layout",title:space.map {L("Research Setup")+" — "+$0.title} ?? L("Default Research Structure"),width:820,height:650,replace:true) {
-            LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault)
+            LayoutEditor(model:model,space:space,text:draft,saveAsDefault:useDefault,fromInterview:fromInterview)
         }
     }
 
-    func reviewSuggestion(_ space: Workspace) {
-        guard let window = lastActive, contexts[window]?.space.id == space.id,
-              let view = window.contentView as? WKWebView else { return }
+    func reviewSuggestion(_ space: Workspace, interview:InterviewSession? = nil) {
+        let view:WKWebView
+        let defaultsOnly:Bool
+        if let interview, let chat = interview.view {
+            view = chat
+            defaultsOnly = false
+        } else {
+            guard interview == nil, let window = lastActive, contexts[window]?.space.id == space.id,
+                  let chat = window.contentView as? WKWebView else { return }
+            view = chat
+            defaultsOnly = defaultEditors.contains(window)
+        }
         model.run {
             let source = try await view.evaluateJavaScript("""
-               (()=>{ const d=document.getElementById('chat-frame')?.contentDocument;
-                 const blocks=Array.from(d?.querySelectorAll('#chat-log .msg:not(.user) pre code') || []).reverse();
-                 for(const block of blocks){try{const x=JSON.parse(block.textContent);if(x.projects && x.folders) return JSON.stringify(x);}catch{}}
-                 return '';
-               })()
+               (document.getElementById('chat-frame')?.contentWindow || window).mdviewProposal?.() || ''
             """) as? String ?? ""
+            if let interview, interview.view !== view { return }
             guard let raw = source.data(using:.utf8), let object = try? JSONSerialization.jsonObject(with:raw) as? JSON else {
                 throw Failure("Ask the assistant for a fenced JSON structure first, or paste it in Settings → Research.")
             }
-            let defaultsOnly = self.defaultEditors.contains(window)
-            self.showLayout(defaultsOnly ? nil : space,draft:Backend.formatted(object),useDefault:defaultsOnly)
+            self.showLayout(defaultsOnly ? nil : space,draft:Backend.formatted(object),useDefault:defaultsOnly,
+                            fromInterview:interview != nil)
         }
     }
 
     @objc func reviewCurrent(_ sender: Any?) {
+        if let session = interviewSession(NSApp.keyWindow), let space = session.server?.space {
+            reviewSuggestion(space,interview:session)
+            return
+        }
         if let current { reviewSuggestion(current) }
     }
 
@@ -346,8 +400,17 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         decisionHandler(.cancel)
     }
 
+    private func interviewSession(_ window:NSWindow?) -> InterviewSession? {
+        guard let window else { return nil }
+        return interviewViews.first(where:{ panels["interview"+$0.key] === window })?.value
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
+        if let session = interviewSession(window) {
+            session.disconnect()
+            interviewViews = interviewViews.filter { $0.value !== session }
+        }
         panels = panels.filter { $0.value !== window }
         panelTitles = panelTitles.filter { panels[$0.key] != nil }
         contexts.removeValue(forKey:window)
@@ -429,21 +492,23 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     }
 
     // AppKit close and quit can bypass the page's browser beforeunload dialog.
-    private func canDiscard(_ targets: [NSWindow]) async -> Bool {
+    func canDiscard(_ targets: [NSWindow]) async -> Bool {
         let check = """
             (() => {
                 const pages = [document, ...Array.from(document.querySelectorAll(
                     '#doc-frame, #chat-frame'), frame => frame.contentDocument)];
                 return pages.some(page => {
                     const editor = page?.getElementById('editor');
+                    const prompt = page?.getElementById('interview-prompt');
                     return (editor && editor.value !== editor.defaultValue)
+                        || (prompt && prompt.value !== prompt.defaultValue)
                         || !!page?.getElementById('chat-input')?.value
                         || !!page?.querySelector('#chat-attach > *');
                 });
             })()
             """
         for window in targets {
-            guard let view = window.contentView as? WKWebView, view.url != nil else { continue }
+            guard let view = (window.contentView as? WKWebView) ?? interviewSession(window)?.view, view.url != nil else { continue }
             let dirty = try? await view.evaluateJavaScript(check) as? Bool
             if dirty == false { continue }
             window.makeKeyAndOrderFront(nil)
@@ -458,7 +523,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard contexts[sender] != nil else { return true }
+        guard contexts[sender] != nil || interviewSession(sender) != nil else { return true }
         guard !checkingClose else { return false }
         checkingClose = true
         Task {
@@ -470,11 +535,12 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if testing || quitting || windows.isEmpty { return .terminateNow }
+        let targets = windows + interviewViews.keys.compactMap { panels["interview"+$0] }
+        if testing || quitting || targets.isEmpty { return .terminateNow }
         guard !checkingClose else { return .terminateCancel }
         checkingClose = true
         Task {
-            let allowed = await canDiscard(windows)
+            let allowed = await canDiscard(targets)
             checkingClose = false
             sender.reply(toApplicationShouldTerminate: allowed)
         }

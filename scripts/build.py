@@ -25,14 +25,11 @@ ARCHIVES = {
     "arm64": ("aarch64", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
     "x86_64": ("x86_64", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995")
 }
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 NAME = "MDView Public"
 
-# For an explicitly requested local design review only. No provider marks
-# are checked in, fetched by this build, or copied into a release.
+# The Claude preview asset stays outside source and release builds.
 PREVIEW_MARKS = {
-    "BlossomBlack.png":"9897fc6c24e0dfb8cb81c287f456d7a01a5861066d7f3f93d2392e4e1c9eff38",
-    "BlossomWhite.png":"21c7057cfbec1b3892b7c3d724c57b914755ca66e4178f331072782cbc86525b",
     "Claude.png":"733f24f4c52acb15eb0fbded1cf40eb42b4ba8e62b882acac70b6234b50919a8"
 }
 
@@ -149,7 +146,7 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     app_icon(tmp, files)
     notification_sound(files/"Bubble.wav")
     info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable="MDView",CFBundleIconFile="MDView.icns",
-                CFBundleIdentifier="org.mdview.workspace",CFBundlePackageType="APPL",CFBundleVersion="31",
+                CFBundleIdentifier="org.mdview.workspace",CFBundlePackageType="APPL",CFBundleVersion="40",
                 CFBundleShortVersionString=VERSION,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True,
                 CFBundleDevelopmentRegion="en",CFBundleLocalizations=["en","ko"],
                 NSDocumentsFolderUsageDescription="Read and edit files in the workspace you selected.",

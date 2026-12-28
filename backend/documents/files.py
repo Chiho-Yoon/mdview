@@ -52,6 +52,8 @@ def resolve(root, url):
 
 
 def asset(front, name):
+    if name in ("BlossomBlack.png", "BlossomWhite.png"):
+        return (front / "vendor" / name).read_bytes(), "image/png"
     types = {"js": "text/javascript", "css": "text/css", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"}
     if not re.fullmatch(r"(?:katex\.min\.(js|css)|(?:marked|purify)\.min\.js|fonts/KaTeX_[\w-]+\.(?:woff2?|ttf))", name):
         return None

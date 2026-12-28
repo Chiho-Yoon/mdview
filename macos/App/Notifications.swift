@@ -60,6 +60,10 @@ extension Viewer {
         let matches = windows.filter { contexts[$0]?.space.id == id }
         let window = matches.first(where: { $0 === lastActive }) ?? matches.last
         if !testing { NSApp.activate(ignoringOtherApps:true) }
+        if !newWindow, interviewViews[id]?.sid == sid, let panel = panels["interview"+id] {
+            if !testing { panel.makeKeyAndOrderFront(nil) }
+            return
+        }
         if !newWindow, let window, let view = window.contentView as? WKWebView, view.url?.path == "/__mdview/split" {
             if !testing { window.makeKeyAndOrderFront(nil) }
             do {

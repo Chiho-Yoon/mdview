@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARTWORK = "macos/Resources/MDView.png"
 ARTWORK_SHA256 = "802721d715c9051d5d00bd34f480e0fda70d71a4dc8ec2260690ccade587ec9d"
 RESOURCES = (
+    r"frontend/vendor/Blossom(?:Black|White)\.png",
     r"frontend/locale/ko\.json",
     r"backend/(?:[a-z]+/)?[a-z_-]+\.py",
     r"frontend/(?:styles/viewer\.css|scripts/(?:[a-z_]+\.js|horse\.json))",

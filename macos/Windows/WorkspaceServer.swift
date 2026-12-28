@@ -12,7 +12,7 @@ final class WorkspaceServer {
     private var process: Process?
     private let input = Pipe()
     private(set) var origin: URL?
-    private var pending = [(WKWebView, String, String?)]()
+    private var pending = [(WKWebView, String, String?, Bool)]()
     private var stopping = false
     private weak var app: Viewer?
 
@@ -79,12 +79,19 @@ final class WorkspaceServer {
         else { throw Failure("Invalid server handshake.") }
         await store.httpCookieStore.setCookie(cookie)
         origin = url
-        for (view,doc,chat) in pending { load(view, doc:doc, chat:chat) }
+        for (view,doc,chat,embedded) in pending { load(view,doc:doc,chat:chat,embedded:embedded) }
         pending.removeAll()
     }
 
-    func load(_ view: WKWebView, doc: String = "/", chat: String? = nil) {
-        guard let origin else { pending.append((view, doc, chat)); return }
+    func load(_ view: WKWebView, doc: String = "/", chat: String? = nil, embedded:Bool = false) {
+        guard let origin else { pending.append((view, doc, chat, embedded)); return }
+        if embedded {
+            guard let chat, let url = URL(string:chat,relativeTo:origin)?.absoluteURL,
+                  url.scheme == origin.scheme, url.host == origin.host, url.port == origin.port,
+                  url.path == "/__mdview/chat" else { return }
+            view.load(URLRequest(url:url))
+            return
+        }
         var components = URLComponents(url: origin.appendingPathComponent("__mdview/split"), resolvingAgainstBaseURL: false)!
         var query = [URLQueryItem(name:"doc",value:doc)]
         if let chat { query.append(URLQueryItem(name:"chat",value:chat)) }

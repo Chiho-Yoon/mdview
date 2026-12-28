@@ -200,24 +200,14 @@ extension Viewer {
         try "# Save\n\n다음에 할 일과 판단 근거를 남깁니다.\n\n$x^2$".write(
             to:folder.appendingPathComponent("Save.md"),atomically:true,encoding:.utf8)
         try "Save".write(to:folder.appendingPathComponent("Edit"),atomically:true,encoding:.utf8)
-        let pasteRoute = "/__mdview/chat?sid=c0de0001-7777-2222-3333-444444444444&setup=plan&paste=1"
-        open(first,doc:"/Save.md",chat:pasteRoute,setup:true)
+        let planRoute = "/__mdview/chat?sid=c0de0001-7777-2222-3333-444444444444&setup=plan"
+        open(first,doc:"/Save.md",chat:planRoute,setup:true)
         guard let korean = smokeWindows.last else { throw Failure("Missing Korean window.") }
         try await check(korean,"\(doc)?.documentElement.lang === 'ko' && \(doc)?.querySelector('main h1')?.textContent === 'Save' && !!\(doc)?.querySelector('.katex')")
         try await check(korean,"\(doc)?.querySelector('.tools a[href*=edit]')?.textContent === '편집' && Array.from(\(doc).querySelectorAll('nav .row .nm')).some(n => n.textContent.trim() === 'Edit')")
-        try await check(korean,"\(chat)?.querySelector('#chat-mode')?.value === 'plan' && \(chat)?.querySelector('#chat-input')?.placeholder.includes('⌘V') && \(chat)?.querySelector('#chat-send')?.textContent === '전송'")
-        try await check(korean,"""
-            (() => {
-                const d = \(chat), input = d.querySelector("#chat-input");
-                const event = new d.defaultView.Event("paste",{bubbles:true,cancelable:true});
-                Object.defineProperty(event,"clipboardData",{value:{getData:t => t === "text/plain" ? "a".repeat(1500) : "",types:["text/plain"]}});
-                return !input.value && input.dispatchEvent(event) && !d.querySelector("#chat-attach .thumb") &&
-                    !d.querySelector("#chat-log").children.length;
-            })()
-            """)
-        print("PASS: Korean controls, untranslated file names and content, editable Plan paste without automatic send")
+        try await check(korean,"\(chat)?.querySelector('#chat-mode')?.value === 'plan' && \(chat)?.querySelector('#chat-input')?.value.includes('root README.md') && \(chat)?.querySelector('#chat-send')?.textContent === '전송' && !\(chat)?.querySelector('#chat-log').children.length")
+        print("PASS: Korean controls, untranslated file names and content, separate Plan draft without automatic send")
         if CommandLine.arguments.contains("--render-previews") {
-            try await snapshot(korean,"plan-ko")
             open(personal)
             let blank = smokeWindows.last!
             try await check(blank,"\(doc)?.querySelector('.workspace-intro h2')?.textContent === '메모 한 장으로 시작해 보세요' && !!\(chat)?.querySelector('.chatlist')")
@@ -250,10 +240,161 @@ extension Viewer {
             try await check(home,"!!\(chat)?.querySelector('.chatlist') && !!\(doc)?.querySelector('.katex')")
             try await snapshot(home,"workspace-ko")
         }
+        try await checkInterview(personal,check:check)
         try await model.chooseLanguage("en")
 
         for server in servers.values { server.stop() }
         try await Task.sleep(for:.milliseconds(650))
+    }
+
+    // Exercise the real SwiftUI → WebKit handoff in the very same NSWindow.
+    // Everything here (including the CLI catalog) lives under the smoke-test home.
+    private func checkInterview(_ space:Workspace,check:(WKWebView,String) async throws -> Void) async throws {
+        let settings = Backend.support.appendingPathComponent("settings.json")
+        let catalog = Backend.support.appendingPathComponent(".codex")
+        try FileManager.default.createDirectory(at:catalog,withIntermediateDirectories:true)
+        try """
+            {"models":[{"visibility":"list","slug":"example-a","display_name":"Example A"},
+                       {"visibility":"list","slug":"example-b","display_name":"Example B"}]}
+            """.write(to:catalog.appendingPathComponent("models_cache.json"),atomically:true,encoding:.utf8)
+        let previews = CommandLine.arguments.contains("--render-previews")
+        for code in ["ko","en"] {
+            let ko = code == "ko"
+            let suffix = ko ? "-ko" : ""
+            try await model.chooseLanguage(code)
+            var prefs = try JSONSerialization.jsonObject(with:Data(contentsOf:settings)) as! JSON
+            prefs["codexEnabled"] = ko
+            prefs["codexPath"] = "/usr/bin/false"
+            prefs["claudeEnabled"] = true
+            prefs["claudePath"] = "/usr/bin/false"
+            try JSONSerialization.data(withJSONObject:prefs).write(to:settings,options:.atomic)
+            try await model.refresh()
+            wizard(.history)
+            guard let panel = panels["wizard"] else { throw Failure("Missing workspace wizard.") }
+            panel.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for:.milliseconds(200))
+            let start = panel.contentLayoutRect.size
+            guard start.height <= 601, start.width <= 721 else { throw Failure("Oversized wizard \(start)") }
+            interview(space,continuingWizard:true)
+            guard panels["interview"+space.id] === panel, panels["wizard"] == nil,
+                  let session = interviewViews[space.id] else { throw Failure("Interview left the wizard window.") }
+            for _ in 0..<120 {
+                panel.contentView?.layoutSubtreeIfNeeded()
+                if session.view != nil || !session.problem.isEmpty { break }
+                try await Task.sleep(for:.milliseconds(60))
+            }
+            guard let view = session.view else { throw Failure("No embedded chat. \(session.problem)") }
+            try await check(view,"""
+                !!document.getElementById('interview-prompt') && !document.querySelector('details').open &&
+                document.getElementById('chat-mode').value === 'plan' && document.getElementById('chat-mode').disabled &&
+                !document.getElementById('meter') && !document.getElementById('meter-horse') &&
+                document.getElementById('chat-model').options.length > 1 && !document.getElementById('chat-send').disabled &&
+                !document.getElementById('chat-log').children.length
+                """)
+            if ko {
+                try await check(view,"getComputedStyle(document.querySelector('#interview-controls .codex')).backgroundImage.includes('Blossom')")
+            } else {
+                try await check(view,"!!document.querySelector('#interview-controls .claude')")
+            }
+            let size = panel.contentLayoutRect.size
+            guard view.window === panel, size.height <= 621, size.width <= 741, view.bounds.height > 200 else {
+                throw Failure("Incorrect interview size \(size), web \(view.bounds.size)")
+            }
+            if previews { try await captureInterview(panel,view,"interview-ready"+suffix) }
+            _ = try await view.evaluateJavaScript("document.getElementById('interview-prompt').parentElement.open=true")
+            try await check(view,"document.getElementById('interview-prompt').scrollHeight > document.getElementById('interview-prompt').offsetHeight")
+            if previews { try await captureInterview(panel,view,"interview-prompt"+suffix) }
+            // Intercept only the fixture page's submission and event stream. No network or model calls.
+            let ok = try await view.callAsyncJavaScript("""
+                const byId = id => document.getElementById(id), model = byId("chat-model");
+                const requests = [];
+                window.fetch = async (url, opts) => {
+                  if (url === "/__mdview/chat/send") requests.push(JSON.parse(opts.body));
+                  return {json:async () => ({ok:true,offset:0})};
+                };
+                window.EventSource = class {
+                  constructor() { window.fixtureStream = this; }
+                  close() {}
+                };
+                model.selectedIndex = 1;
+                model.dispatchEvent(new Event("change"));
+                document.querySelector(".interview-examples button").click();
+                if (!byId("chat-input").value || requests.length) return false;
+                byId("chat-input").value = goal;
+                byId("chat-send").click();
+                await new Promise(resolve => setTimeout(resolve,80));
+                const req = requests[0];
+                if (requests.length !== 1 || req.mode !== 'plan' || req.model !== model.options[1].value ||
+                    !req.text.includes('root README.md') || !req.text.endsWith(goal)) return false;
+                let n = 0;
+                window.fixtureEvent = e => window.fixtureStream.onmessage({data:JSON.stringify({o:++n,e})});
+                fixtureEvent({k:"user",t:req.text});
+                fixtureEvent({k:"meter",n:555});
+                fixtureEvent({k:"text",id:"first",t:question});
+                fixtureEvent({k:"done",subtype:"success"});
+                return !byId("interview-prompt") && !!document.querySelector("#chat-log .msg:not(.user)") &&
+                    document.querySelector(".msg.user").innerText.includes(goal) &&
+                    !document.querySelector("#meter") && !window.mdviewProposal();
+                """,arguments:["goal":ko ? "두 실험실의 측정 자료를 비교하고 싶어요." : "I want to compare measurements from two labs.",
+                               "question":ko ? "두 실험실의 자료를 비교하는군요. **첫 번째로 만들고 싶은 결과물은 무엇인가요?**\n\n예를 들어 단위를 맞춘 표, 차이를 보여 주는 그래프, 또는 팀에게 보낼 보고서가 있어요." : "What would you like to produce first? For example, a table with consistent units, a plot or a report for your team."],
+                in:nil,contentWorld:.page) as? Bool
+            guard ok == true, !session.canReview else { throw Failure("Interview send or manual review gate failed.") }
+            if previews { try await captureInterview(panel,view,"interview-chat"+suffix) }
+            _ = try await view.callAsyncJavaScript("""
+                const fence = String.fromCharCode(96).repeat(3);
+                fixtureEvent({k:"text",id:"draft",plan:true,t:fence+"json\\n"+layout+"\\n"+fence});
+                fixtureEvent({k:"done",subtype:"success"});
+                """,arguments:["layout":model.builtin],in:nil,contentWorld:.page)
+            try await check(view,"!!window.mdviewProposal() && !document.querySelector('.plan-actions') && !!document.querySelector('.interview-proposal details:not([open])')")
+            _ = try await view.evaluateJavaScript("document.querySelector('.interview-proposal details').open=true")
+            try await check(view,"document.documentElement.scrollHeight > innerHeight")
+            _ = try await view.evaluateJavaScript("document.querySelector('.interview-proposal details').open=false")
+            for _ in 0..<60 where !session.canReview { try await Task.sleep(for:.milliseconds(50)) }
+            guard session.canReview, size == panel.contentLayoutRect.size else { throw Failure("No proposal or unexpected resizing.") }
+            if previews { try await captureInterview(panel,view,"interview-review"+suffix) }
+            panel.setContentSize(NSSize(width:640,height:420))
+            panel.contentView?.layoutSubtreeIfNeeded()
+            try await check(view,"innerWidth <= 640 && innerHeight <= 300 && document.documentElement.scrollWidth <= innerWidth && document.getElementById('chat-send').getBoundingClientRect().bottom <= innerHeight")
+            panel.setContentSize(size)
+            panel.contentView?.layoutSubtreeIfNeeded()
+            reviewSuggestion(space,interview:session)
+            for _ in 0..<60 where panels["layout"] == nil { try await Task.sleep(for:.milliseconds(50)) }
+            guard let layout = panels["layout"], !FileManager.default.fileExists(atPath:space.root+"/README.md")
+            else { throw Failure("Incorrect interview review target or premature write.") }
+            layout.close()
+            panel.close()
+            guard interviewViews[space.id] == nil else { throw Failure("The interview did not close.") }
+            print("PASS: \(code) wizard \(start) → Plan interview \(size), embedded model selection, scrolling, review without writes")
+        }
+        try await model.chooseLanguage("ko")
+        let result = try await Backend.call("preview",["id":space.id,"layout":model.builtin])
+        guard let changes = result["changes"] as? [String], let guide = result["readme"] as? String,
+              guide.contains("폴더 구조"), guide.contains("동작 방식") else { throw Failure("Missing workspace guide.") }
+        _ = try await Backend.call("apply",["id":space.id,"layout":model.builtin,"expected":changes])
+        guard try String(contentsOfFile:space.root+"/README.md",encoding:.utf8) == guide else { throw Failure("Guide differs from preview.") }
+        open(space,doc:"/README.md")
+        guard let view = smokeWindows.last else { throw Failure("Missing workspace guide.") }
+        try await check(view,"document.getElementById('doc-frame')?.contentDocument?.querySelector('main pre')?.textContent.includes('WORKFLOW.md')")
+        if previews { try await snapshot(view,"research-guide-ko") }
+        print("PASS: Korean research README preview matches the rendered workspace guide")
+    }
+
+    // WKWebView renders out of process. Composite its own snapshot into its actual
+    // bounds inside this offscreen window without requesting desktop access.
+    private func captureInterview(_ panel:NSWindow,_ web:WKWebView,_ name:String) async throws {
+        try await Task.sleep(for:.milliseconds(260))
+        let snapshot = try await web.takeSnapshot(configuration:nil)
+        panel.displayIfNeeded()
+        guard let host = panel.contentView, let bitmap = host.bitmapImageRepForCachingDisplay(in:host.bounds)
+        else { throw Failure("Missing interview preview.") }
+        host.cacheDisplay(in:host.bounds,to:bitmap)
+        var rect = web.convert(web.bounds,to:host)
+        if host.isFlipped { rect.origin.y = host.bounds.height-rect.maxY }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:bitmap)
+        snapshot.draw(in:rect)
+        NSGraphicsContext.restoreGraphicsState()
+        try bitmap.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent(name+".png"),options:.atomic)
     }
 
     private func checkSetup(_ root:URL) async throws {
@@ -422,8 +563,7 @@ extension Viewer {
                 try await draw("step-\(step.rawValue)"+suffix,720,600){ SetupWizard(model:model,draft:draft) }
             }
             let fixture = Workspace(["root":"/Documents/Notes","id":String(repeating:"a",count:32),"trusted":true])!
-            try await draw("interview"+suffix,740,665){ Interview(model:model,space:fixture) }
-            try await draw("interview-ready"+suffix,740,665){ Interview(model:demo,space:fixture) }
+            try await draw("interview"+suffix,740,620){ Interview(model:model,space:fixture) }
             var privateRepo = SetupDraft(step:.history)
             privateRepo.name = code == "ko" ? "나의 연구" : "My Research"
             privateRepo.git = true

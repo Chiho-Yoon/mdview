@@ -226,7 +226,12 @@ HORSE_FRAMES = json.loads((FRONT / "scripts/horse.json").read_text())
 
 CHAT_LIST_JS = script("chat_list")
 
-CHAT_JS = script("chat").replace("__HORSE__", json.dumps(HORSE_FRAMES))
+CHAT_JS = script("chat").replace("__METER__", script("meter").replace("__HORSE__", json.dumps(HORSE_FRAMES)))
+INTERVIEW_JS = script("chat").replace("__METER__", """
+  function previewCodexLook() {}
+  function setModelLook() {}
+  function setMeter() {}
+""")
 
 
 NAV_BAR = ('<div id="nav-bar" role="separator" aria-orientation="vertical" tabindex="0" '
@@ -369,11 +374,6 @@ def remaining_usage(root, startup=None):
                 continue
             result[provider][window] = dict(left=round(100 * (1 - used), 2), reset=reset, at=at)
     return result
-
-
-def codex_logo():
-    mark = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#2386df"/><path d="M7 10l6 6-6 6m9-1h8" stroke="white" stroke-width="3" fill="none"/></svg>'
-    return "data:image/svg+xml;base64," + base64.b64encode(mark).decode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -844,10 +844,10 @@ class Handler(BaseHTTPRequestHandler):
             for name in ("Codex", "Claude"):
                 if not store.connected(name.lower()):
                     link_to = "trust" if store.settings().get(name.lower()+"Enabled") else "assistants"
-                    head += f'<a class="newchat" href="mdview://{link_to}" title="Set up {name}">＋ {name}</a>'
-                    continue
-                href = html.escape(self.chat_href(rel, new=name.lower()))
-                head += (f'<a class="newchat" href="{href}" title="New {name} chat" aria-label="New {name} chat">'
+                    href, label = f"mdview://{link_to}", f"Set up {name}"
+                else:
+                    href, label = html.escape(self.chat_href(rel, new=name.lower())), f"New {name} chat"
+                head += (f'<a class="newchat" href="{href}" title="{label}" aria-label="{label}">'
                          f'＋<span class="provider {name.lower()}" aria-hidden="true"></span></a>')
         if answer and answer.get("ok"):
             names = ("All", "Codex", "Claude")
@@ -911,7 +911,7 @@ class Handler(BaseHTTPRequestHandler):
             body = ('<div id="chat-feedback" class="chat-feedback" role="status"></div>'
                     '<div class="chatlist">' + "".join(rows) + f'</div><p id="chat-empty" hidden>{empty}</p>')
         cfg = json.dumps(dict(send=CHAT_SEND, token=self.sync.token, dir=directory)).replace("<", "\\u003c")
-        self.send_page("Chat", "", "", f'<article class="chatpane" style="--codex-logo:url({codex_logo()})">{head}{body}</article>',
+        self.send_page("Chat", "", "", f'<article class="chatpane">{head}{body}</article>',
                        plain_script="const cfg = " + cfg + ";" + CHAT_LIST_JS, embed=True)
 
     def serve_chat_page(self, full, rel, query):
@@ -936,25 +936,35 @@ class Handler(BaseHTTPRequestHandler):
         defaults = dict(defaultMode=prefs.get(provider + "Mode", "read-only" if is_codex else "manual"),
                         defaultModel=prefs.get(provider + "Model", ""), connected=allowed,
                         connection=prefs.get(provider + "ChangedAt", 0))
-        if query.get("setup", [""])[0] in ("plan", "chat"):
+        # The session belongs to this workspace and is created on the native side.
+        # Reopening the same conversation from history must also keep it in Plan.
+        interview = store.is_interview(query["sid"][0])
+        if query.get("interview") == ["1"] and not interview:
+            return self.not_found()
+        if interview:
+            defaults.update(interview=True, defaultMode="plan",
+                            starter=assistant_prompt(prefs.get("structure", builtin())))
+        elif query.get("setup", [""])[0] in ("plan", "chat"):
             defaults["defaultMode"] = "plan" if query["setup"][0] == "plan" else ("read-only" if is_codex else "manual")
-            defaults["starter"] = assistant_prompt(prefs.get("structure", builtin()))
-            defaults["pasteInterview"] = query.get("paste") == ["1"]
+            defaults["starter"] = assistant_prompt(prefs.get("structure", builtin()), plan=query["setup"][0] == "plan")
         model_menu = codex_options(controls, defaults) if is_codex and allowed else ""
         spinner = '<span id="chat-spin" hidden>✻</span>'
         if is_codex:
-            spinner = f'<img id="chat-spin" hidden alt="" src="{codex_logo()}">'
+            spinner = '<span id="chat-spin" class="provider codex" hidden aria-hidden="true"></span>'
         config = json.dumps({**defaults, "codex": is_codex, "controls": controls, "sid": query["sid"][0], "dir": rel.replace(os.sep, "/"), "token": self.sync.token,
                              "limit": limit, "load": CHAT_LOAD, "events": CHAT_EVENTS, "image": CHAT_IMAGE, "seen": CHAT_SEEN,
                              "send": CHAT_SEND}).replace("<", "\\u003c")
+        claude_models = (
+            '<option value="default">Default</option>'
+            '<option value="opus">Opus 5.5</option><option value="fable">Fable 5.2</option>'
+            '<option value="sonnet">Sonnet 5.5</option><option value="haiku">Haiku 5.5</option>'
+        )
         body = (
             '<div id="chat-title">Loading…</div><div id="chat-banner"></div>'
             '<article id="chat-log"></article>'
             f'<div id="composer"><div id="chat-activity"><span id="chat-say">{spinner}<span id="chat-status"></span></span></div><div id="chat-attach"></div><textarea id="chat-input" placeholder="Message (Enter to send, Shift+Enter for a new line, paste or drop files)"></textarea>'
             '<div class="row"><button id="chat-send">Send</button>'
-            '<select id="chat-model" title="Model, applied from the next message"><option value="default">Default</option>'
-            '<option value="opus">Opus 5.5</option><option value="fable">Fable 5.2</option>'
-            '<option value="sonnet">Sonnet 5.5</option><option value="haiku">Haiku 5.5</option></select>'
+            f'<select id="chat-model" title="Model, applied from the next message">{claude_models}</select>'
             '<select id="chat-mode" title="Permission mode"><option value="manual">Manual</option>'
             '<option value="acceptEdits">Accept edits</option><option value="plan">Plan</option>'
             '<option value="auto">Auto</option></select>'
@@ -963,7 +973,24 @@ class Handler(BaseHTTPRequestHandler):
             '<button id="chat-stop" hidden>Stop</button><span id="chat-model-now"></span>'
             '</div></div>'
         )
-        if is_codex:
+        if interview:
+            models = (model_menu or '<option value="default">Default</option>') if is_codex else claude_models
+            body = (
+                f'<div id="interview-controls"><span class="provider {provider}" aria-hidden="true"></span>'
+                f'<strong>{"OpenAI Codex" if is_codex else "Claude Code"}</strong>'
+                '<span class="plan-badge">Plan</span>'
+                f'<label for="chat-model">{tr("Model")}</label><select id="chat-model">{models}</select>'
+                '<select id="chat-mode" disabled hidden><option value="plan" selected>Plan</option></select>'
+                '<span id="chat-model-now"></span></div>'
+                '<div id="chat-title" role="status">Loading…</div><div id="chat-banner"></div>'
+                '<article id="chat-log"></article>'
+                f'<div id="composer"><div id="chat-activity"><span id="chat-say">{spinner}<span id="chat-status"></span></span></div>'
+                '<div id="chat-attach"></div><div class="row">'
+                '<textarea id="chat-input" disabled placeholder="Message (Enter to send, Shift+Enter for a new line, paste or drop files)"></textarea>'
+                '<button id="chat-stop" hidden>Stop</button><button id="chat-send" disabled>Send</button>'
+                '</div></div>'
+            )
+        elif is_codex:
             a, b = body.index('<select id="chat-model"'), body.index('<span id="meter"')
             bolt = ('<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">'
                     '<path d="M8.6 1.1C9.4.1 11 .7 10.8 2L10 6h3.2c1 0 1.5 1.1.8 1.9l-6.6 7c-.9 1-2.4.3-2.2-1L6 10H2.8c-1 0-1.5-1.1-.8-1.9z"/></svg>')
@@ -989,7 +1016,8 @@ class Handler(BaseHTTPRequestHandler):
                     '<option value="plan" title="Codex Plan mode · read-only">Plan</option>'
                     '<option value="auto-review" title="Workspace write with automatic approval review">Auto review</option>'
                     '<option value="full-access" title="Runs commands without Codex sandboxing or approval prompts">Full access</option></select>' + body[b:])
-        self.send_page("Chat", "", "", body, CHAT_JS.replace("__CONFIG__", config), embed=True)
+        code = INTERVIEW_JS if interview else CHAT_JS
+        self.send_page("Chat", "", "", body, code.replace("__CONFIG__", config), embed=True)
 
     def serve_chat_load(self, query):
         sid = query.get("sid", [""])[0]

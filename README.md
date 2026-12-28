@@ -8,14 +8,14 @@ Read and edit documents beside an AI conversation in a folder you choose. MDView
 
 ## Install and start
 
-MDView Public targets macOS 14 or later. Choose the arm64 disk image for Apple silicon or the x86_64 image for Intel. Open a verified disk image and drag **MDView Public** to Applications. Development builds use a local ad hoc signature. They are for local testing, and macOS may block downloaded copies. Distribute only a Developer ID signed, notarized release.
+This build targets Apple silicon (arm64) on macOS 14 or later. Open a verified disk image and drag **MDView Public** to Applications. Development builds use a local ad hoc signature. They are for local testing, and macOS may block downloaded copies. Distribute only a Developer ID signed, notarized release.
 
 ### First launch
 
 1. Choose **English** or **한국어**. Change the language later in **Settings → General**. Save your edits and reopen existing workspace windows to refresh all web controls. Existing files, messages and saved custom templates keep their original text.
 2. Connect Claude Code, OpenAI Codex, both, or neither. MDView asks before installing anything or starting a new sign-in. Follow the official tool in Terminal and your browser. Choose **I know the basics. Go to Welcome** to skip the remaining steps, or choose **Guide Me**.
 3. Pick a folder. A *workspace* is one folder and the chats MDView keeps for that folder. Choose a new folder name and location or browse to an existing one. Nothing is created in that workspace until you finish.
-4. Choose **Empty** to keep your own layout, **Standard research template** for a preview of the included structure, or **Design your own research template** for an interview after setup.
+4. Choose **Empty** to keep your own layout, **Standard research template** for a preview of the included structure, or **Design your own research template** to plan in the wizard after the GitHub step.
 5. Consider version history. A Git commit records selected changes locally. We strongly recommend connecting GitHub so you can keep a second copy of commits you explicitly push. You can skip this step. A new folder can optionally start with local Git and an empty private GitHub repository. Connecting GitHub alone never uploads a document. For an existing folder, open **Git** after you trust it.
 
 **Try this on your first project.** Write one goal, one decision and the next step in a note. Ask a new chat to read that note before suggesting what to do. Revise the note at the end of the session and commit it with a short explanation. Choosing useful context for the next conversation is one way to practice context engineering.
@@ -38,7 +38,7 @@ Open **Settings → Advanced** to choose a custom CLI. If a Terminal window is s
 
 - Codex uses the [app-server protocol](https://developers.openai.com/codex/app-server/). New conversations default to Read Only. Model, effort, speed and permission controls use the CLI's capabilities. Full Access requires explicit confirmation and can affect files outside the workspace.
 - Claude Code runs as the unmodified official CLI with Manual permissions by default. Users authenticate and pay their own provider directly. Review [Anthropic's terms for integrations](https://code.claude.com/docs/en/legal-and-compliance) before distributing an integration.
-- Choose **+ Codex** or **+ Claude** in the current directory. Use Plan mode to discuss steps, answer question cards and review approvals. Drop files into the composer or paste an image. Usage estimates and the running horse reflect data available from the CLI.
+- Choose the **+** button with the OpenAI or Claude mark in the current directory. Use Plan mode to discuss steps, answer question cards and review approvals. Drop files into the composer or paste an image. Usage estimates and the running horse reflect data available from the CLI.
 - **Stop** interrupts the current reply. **End Process** ends the conversation's running process. Close a window with ⌘W and quit the app with ⌘⌥Q. Background assistant processes can outlive the window or app. End them before disconnecting or moving a workspace.
 - Notifications route questions and approvals to the originating workspace. Use **Settings → Notifications** to test them or select a sound. A notification can open a new window or switch just the chat pane.
 
@@ -46,7 +46,15 @@ The first connection and live chats use the chosen service. Check the provider's
 
 ## Choose a research structure
 
-If you chose **Design your own research template**, finish the GitHub step, select Claude Code or Codex, and choose **Copy & Open Plan Mode**. Paste with ⌘V, edit the prompt and press **Send**. **Open with Draft** fills the prompt without using your clipboard. Neither option sends a message automatically. Answer one question at a time. A short example of your usual work is enough. When the assistant proposes a layout, choose **Review Structure**, check the files and decide whether to save it as your default. If you chose **Design Later**, return through **Projects → Template Interview** in the unconfigured workspace.
+**Standard research template** prepares a guide for your workspace. Expand **Preview root README.md** before applying. The guide describes the project index, folder tree, shared instructions, a sample day of research, verification and handoff. It links to `docs/SHARED.md`, `docs/WORKFLOW.md` and `docs/HANDOFF.md`.
+
+**Design your own research template** opens an interview in the same wizard window after the GitHub step.
+
+1. Choose Claude Code or OpenAI Codex and a model. This conversation stays in Plan mode. You can expand and edit the prepared prompt.
+2. Choose an example or describe your goal in a sentence. This is optional. Select **Start Interview** when you are ready to send the prompt. Answer one question at a time.
+3. Ask for changes or choose **Review Structure** to check the proposed folders, shared instructions and files. Only **Apply Structure** writes the new files. You can also save the design as your default.
+
+Use **Design Later** to open the workspace. Return to the interview through **Projects → Template Interview** in the unconfigured workspace. **New Interview** starts over with the selected assistant and keeps the previous conversation in Chat List.
 
 The direct **New Workspace → Research** route and **Projects** also offer the original choices.
 
@@ -75,7 +83,7 @@ python3 scripts/build.py --arch arm64 --dmg
 "dist/arm64/MDView Public.app/Contents/MacOS/MDView" --smoke-test
 ```
 
-Replace `arm64` with `x86_64` for Intel. Build products live under `dist/<arch>/`. The smoke test creates isolated temporary workspaces and checks the bundled WebKit app without signing in or transmitting messages. See [release checks](docs/RELEASE.md) for clean-machine, account, signing and notarization requirements.
+Build products live under `dist/arm64/`. The smoke test creates isolated temporary workspaces and checks the bundled WebKit app without signing in or transmitting messages. See [release checks](docs/RELEASE.md) for clean-machine, account, signing and notarization requirements.
 
 ## Source map
 

@@ -42,8 +42,8 @@ enum WorkspaceKind: String, CaseIterable {
     @MainActor var detail:String {
         switch self {
         case .empty: return L("Good for notes or a folder you already use. Keep your own layout and add a template later.")
-        case .standard: return L("For ongoing projects. Keep goals in PROJECT.md, progress in STATUS.md, and shared instructions in docs. Preview before applying.")
-        case .design: return L("After setup, choose Claude or Codex. A Plan mode interview turns your workflow into a template you can review and reuse.")
+        case .standard: return L("Start with a README that explains the folders, shared guidelines and how to pick up your work in a new chat. Preview before applying.")
+        case .design: return L("Choose Claude or Codex and a model in this wizard. Plan your folders and workflow together, then review what to create.")
         }
     }
     var icon:String { self == .empty ? "folder" : self == .standard ? "books.vertical" : "wand.and.stars" }
@@ -394,13 +394,13 @@ struct SetupWizard:View {
                 try await model.completeSetup()
                 try await model.refresh()
             } catch { issues.append(L(error.localizedDescription)) }
-            model.app?.panels["wizard"]?.close()
+            if draft.kind != .design { model.app?.panels["wizard"]?.close() }
             switch draft.kind {
             case .empty: model.app?.open(item)
             case .standard:
                 model.app?.open(item)
                 model.app?.showLayout(item,draft:model.builtin,useDefault:false)
-            case .design: model.app?.interview(item)
+            case .design: model.app?.interview(item,continuingWizard:true)
             }
             if !issues.isEmpty { model.report(Failure(issues.joined(separator:"\n"))) }
         }

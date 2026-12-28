@@ -193,10 +193,8 @@ final class Model: ObservableObject {
         return true
     }
 
-    func assist(_ source: Workspace?, mode: String, provider: String, editDefault: Bool = false,
-                fromInterview:Bool = false, paste:Bool = false) {
+    func assist(_ source: Workspace?, mode: String, provider: String, editDefault: Bool = false) {
         guard providerEnabled(provider) else { app?.showSettings(section: "AI Assistants"); return }
-        let interview = fromInterview ? app?.panels["interview"] : nil
         run {
             let item: Workspace
             if let source {
@@ -212,9 +210,8 @@ final class Model: ObservableObject {
             }
             var sid = UUID().uuidString.lowercased()
             if provider == "codex" { sid = "c0de0001" + String(sid.dropFirst(8)) }
-            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)" + (paste ? "&paste=1" : "")
+            let route = "/__mdview/chat?sid=\(sid)&setup=\(mode)"
             self.app?.open(self.latest(item), chat: route, setup: true, editDefault:editDefault)
-            interview?.close()
         }
     }
 }

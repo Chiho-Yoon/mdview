@@ -268,7 +268,7 @@ class Tests(unittest.TestCase):
             self.assertIn("new="+name,page)
             url=re.search(r'Location: (\S+)',self.http(m.CHAT_PATH+"?new="+name))[1]
             page2=self.http(url)
-            self.assertEqual('<img id="chat-spin" hidden alt="" src="data:image/svg+xml;base64,' in page2,name=="codex")
+            self.assertEqual('id="chat-spin" class="provider codex"' in page2,name=="codex")
             self.assertEqual('<span id="chat-spin" hidden>✻</span>' in page2,name=="claude")
             self.assertEqual('value="test-a">Test A' in page2,name=="codex")
             self.assertNotIn('id="chat-model" disabled',page2)
@@ -763,7 +763,7 @@ class Tests(unittest.TestCase):
         js=m.CHAT_JS.split("// ---------- streaming text ----------")[1].split("// ---------- tools ----------")[0]
         script="""
         const assert=require("node:assert/strict");
-        const streams=new Map(), nodes=[], timers=new Set();
+        const cfg={interview:false}, streams=new Map(), nodes=[], timers=new Set();
         let replaying=false, pinned=false, scrolls=0;
         const atBottom=()=>pinned, toEnd=()=>scrolls++;
         const el=()=>({}), add=node=>{nodes.push(node); return node};
@@ -1364,7 +1364,7 @@ class Tests(unittest.TestCase):
         }
         const log=el(),setBusy=()=>{},setMeter=()=>{};
         """+js[js.index("  function add(node, queued)"):js.index("  function setMd(")] + \
-            js[js.index("  function addUser("):js.index("  // ---------- streaming text")] + \
+            js[js.index("  let interviewPrompt ="):js.index("  // ---------- streaming text")] + \
             js[js.index("  function sendNow()"):js.index("  function denyNewestCard()")] + """
         addWaiting({id:"1",t:"first"});addWaiting({id:"2",t:"second"});
         add({value:"reply"});

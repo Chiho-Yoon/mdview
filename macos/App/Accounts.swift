@@ -123,7 +123,7 @@ struct AccountCard: View {
     // With no desktop app, the service name and a system symbol stay available offline.
     private static let installedIcons:[String:NSImage] = {
         guard !Backend.smoke else { return [:] }
-        return ["claude":"com.anthropic.claudefordesktop","codex":"com.openai.codex"].compactMapValues { identifier in
+        return ["claude":"com.anthropic.claudefordesktop"].compactMapValues { identifier in
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:identifier) else { return nil }
             return NSWorkspace.shared.icon(forFile:url.path)
         }
@@ -131,13 +131,14 @@ struct AccountCard: View {
 
     @ViewBuilder var mark: some View {
         let file = tool == "claude" ? "Claude" : scheme == .dark ? "BlossomWhite" : "BlossomBlack"
-        if tool != "gh", let image = NSImage(contentsOf:Backend.resources.appendingPathComponent("frontend/marks/" + file + ".png")) {
+        let directory = tool == "codex" ? "frontend/vendor/" : "frontend/marks/"
+        if tool != "gh", let image = NSImage(contentsOf:Backend.resources.appendingPathComponent(directory + file + ".png")) {
             Image(nsImage:image).resizable().scaledToFit()
                 .frame(width:tool == "claude" ? 31:46,height:46).accessibilityHidden(true)
         } else if let image = Self.installedIcons[tool] {
             Image(nsImage:image).resizable().scaledToFit().frame(width:40,height:40).accessibilityHidden(true)
         } else {
-            Image(systemName:tool == "gh" ? "point.3.connected.trianglepath.dotted" : tool == "codex" ? "terminal" : "bubble.left.and.text.bubble.right")
+            Image(systemName:tool == "gh" ? "point.3.connected.trianglepath.dotted" : "bubble.left.and.text.bubble.right")
                 .font(.title).foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }

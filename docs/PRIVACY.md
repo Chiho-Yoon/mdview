@@ -25,7 +25,7 @@ The account cards use only display metadata returned by the official tools. The 
 
 Switching accounts logs out through the shared CLI and starts login only if logout succeeds. Cancelling the second step can leave you signed out. End active tasks first. Changing the account in MDView invalidates existing chat composers and filters older quota snapshots. It does not remove local workspace history or isolate transcripts by account. Other applications can also change the shared CLI login. Always confirm the intended account before sending sensitive content.
 
-Choosing **Copy Prompt** or **Copy & Open Plan Mode** places the complete interview prompt, including the example from your default template, on the system clipboard. Clipboard managers and Universal Clipboard can retain or transfer it. **Open with Draft** avoids the clipboard. Read the draft before sending. The interview prompt asks the assistant to avoid file access and commands. Review the provider's actual permission settings separately.
+The wizard prepares an editable interview prompt locally. It includes an example from your default template. Check it for sensitive information before sending. Selecting an example adds it to the draft. Starting the interview sends the prompt and your optional message to the selected assistant. MDView keeps the interview ID in the workspace’s local app storage so you can return to the same conversation. The wizard does not copy prompts to the system clipboard. The prompt asks the assistant to avoid file access and commands. Review the provider's actual permissions separately.
 
 ## Services and permissions
 

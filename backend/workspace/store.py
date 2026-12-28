@@ -127,6 +127,11 @@ def state():
     return data_for(os.environ["MDVIEW_WORKSPACE"])
 
 
+def is_interview(sid):
+    # Even after starting over, an earlier interview opened from history is Plan-only.
+    return any(sid in history for history in read(state() / "interviews.json", {}).values())
+
+
 def connected(name):
     """Called even from long-lived chat processes. Recheck on each request."""
     try:
