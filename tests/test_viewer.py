@@ -687,6 +687,9 @@ class Tests(unittest.TestCase):
             self.assertIn("Location: /notes/"+name,self.http(m.OPEN_PATH+"?dir=notes&p="+name))
         (self.root/"hidden.html").symlink_to(Path(m.__file__))
         self.assertIn("No file or folder",self.http(m.OPEN_PATH+"?p=hidden.html"))
+        self.assertIn("No file or folder",self.http(m.OPEN_PATH+"?p=/unrelated/note.md"))
+        absolute = m.urllib.parse.urlencode({"p":str(self.root/"notes/note.md")})
+        self.assertIn("Location: /notes/note.md",self.http(m.OPEN_PATH+"?"+absolute))
 
     def test_html_preview(self):
         source="<script>window.example=1</script>"

@@ -79,7 +79,8 @@ def safe(root, relative):
 def read_text(path):
     if not path.is_file() or path.stat().st_size > 2_000_000:
         raise ValueError(f"Expected a small text file: {path.name}")
-    return path.read_text(encoding="utf-8")
+    with path.open(encoding="utf-8",newline="") as stream:
+        return stream.read()
 
 
 def create(path, text):
@@ -174,15 +175,18 @@ def index(root, layout):
         label = item["name"].replace("|", "&#124;").replace("]", "&#93;").replace("\n", " ")
         status = item["status"] if item["status"] in ("Planning", "Active", "Archived") else "Active"
         rows.append(f'| [{label}]({dest}) | {status} | {item["updated"]} |')
-    block = "\n".join([START, HEADER, *rows, END])
+    newline = "\r\n" if "\r\n" in before else "\n"
+    block = "\n".join([START, HEADER, *rows, END]).replace("\n",newline)
+    separator = "" if not before or before.endswith(newline*2) else newline if before.endswith(newline) else newline*2
     after = (before.partition(START)[0] + block + before.partition(END)[2] if START in before
-             else before.rstrip() + "\n\n" + block + "\n")
+             else before + separator + block + newline)
     if before != after:
         replace(path, before, after)
 
 
 def change(root, layout, action, project, new=""):
     check_index(root)
+    projects(root,layout)  # Validate the existing index inputs before changing the tree.
     parent = safe(root, layout["projects"])
     path = safe(parent, name(project))
     if action in ("new", "rename"):

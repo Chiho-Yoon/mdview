@@ -96,12 +96,19 @@ def changes(root, scan=()):
     profile = store.read(store.data_for(directory) / "layout.json", {}) if directory else {}
     excluded = set(profile.get("private", ()))
     support = store.support()
+    seen = {}
+    partial_warning = "This file is partially staged. Finish staging or unstage it first."
     for row in rows.split(b"\0"):
         if not row:
             continue
         xy, path = row[:2].decode(), row[3:].decode()
         file = root / path
         if file == support or support in file.parents:
+            continue
+        # A staged deletion followed by a new file at the same path produces
+        # two rows (D and ??). Never let the latter replace the former.
+        if path in seen:
+            seen[path].update(code="D?",blocked=partial_warning)
             continue
         if file.parent.resolve() != file.parent:
             items.append(dict(path=path,code=xy,warning="",blocked="A parent folder is a symbolic link."))
@@ -118,11 +125,12 @@ def changes(root, scan=()):
                 sample = stream.read(512 * 1024)
             if re.search(rb"BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[\w]{24,}|sk-[\w-]{24,}", sample):
                 warnings.append("Possible secret in file contents")
-        partial = xy != "??" and " " not in xy
+        partial = (xy != "??" and " " not in xy) or (xy == "D " and (file.exists() or file.is_symlink()))
         blocked = ("Resolve merge conflicts first." if "U" in xy or xy in ("AA", "DD") else
-                   "This file is partially staged. Finish staging or unstage it first." if partial else
+                   partial_warning if partial else
                    "Use a Git client for nested repositories." if file.is_dir() and not file.is_symlink() else "")
-        items.append(dict(path=path, code=xy, warning=", ".join(warnings), blocked=blocked))
+        seen[path] = dict(path=path, code=xy, warning=", ".join(warnings), blocked=blocked)
+        items.append(seen[path])
     return items
 
 
@@ -170,11 +178,13 @@ def diff(root, path):
 
 def preview_commit(root, paths):
     items = selected(root, paths)
-    digest = hashlib.sha256(json.dumps([items, head(root)]).encode())
+    digest = hashlib.sha256(json.dumps([items, head(root), branch(root)]).encode())
     for item in items:
         if item["blocked"]:
             raise ValueError(item["path"] + " — " + item["blocked"])
         file = root / item["path"]
+        if file.is_symlink() or file.exists():
+            digest.update(str(file.lstat().st_mode).encode())
         if file.is_symlink():
             digest.update(os.readlink(file).encode())
         elif file.is_file():
@@ -254,7 +264,7 @@ def action(root, req):
         raise ValueError("Initialize the repository first.")
     elif op == "summary":
         rows = git(root,"status","--porcelain=v1","--no-renames","-z","--untracked-files=all")
-        return dict(branch=branch(root),count=rows.count(b"\0"))
+        return dict(branch=branch(root),count=len({row[3:] for row in rows.split(b"\0") if row}))
     elif op == "identity":
         for key in ("name", "email"):
             if not req[key].strip() or "\n" in req[key]:

@@ -682,9 +682,12 @@ class Handler(BaseHTTPRequestHandler):
         """Repository paths that a path quoted in a chat may mean, most likely first."""
         p = text.replace("\\", "/").strip()
         if p.startswith("/"):
-            # an absolute path on the server: drop leading parts until the rest is a path in this repository
-            parts = [x for x in p.split("/") if x]
-            return ["/".join(parts[i:]) for i in range(len(parts))]
+            absolute = Path(p)
+            if absolute.is_relative_to(self.root):
+                return [absolute.relative_to(self.root).as_posix()]
+            # Support links relative to the workspace root. Never silently
+            # substitute an unrelated file with a matching basename.
+            return [p.lstrip("/")]
         p = p[2:] if p.startswith("./") else p
         folder = base.replace(os.sep, "/").strip("/")
         # For a bare name prefer the chat's own file to e.g. the root README.

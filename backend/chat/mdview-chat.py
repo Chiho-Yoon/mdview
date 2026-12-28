@@ -1387,6 +1387,8 @@ def dispatch(root, request, sid, operation):
 
 def dispatch_session(root, request, sid, operation):
     if sid.startswith(codex_chat.PREFIX) and request["op"] in ("load", "send"):
+        if request["op"] == "send" and request.get("kind") not in ("interrupt","shutdown"):
+            store.provider("codex")
         return codex_chat.rpc(sys.modules[__name__], root, request)
     else:
         if sid and not sid.startswith(codex_chat.PREFIX):

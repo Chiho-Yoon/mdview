@@ -192,6 +192,19 @@ class ResearchTests(Isolated):
         self.assertTrue((self.root/"Studies/A/Figures").is_dir())
         self.assertIn("Always document units.",(self.root/"docs/SHARED.md").read_text())
 
+    def test_readme_preserves_existing_bytes(self):
+        original = b"# Existing notes  \r\n  spacing  \r\n\r\n\r\n"
+        path = self.root/"README.md"
+        path.write_bytes(original)
+        self.apply()
+        self.call("project",name="A",action="new")
+        self.assertTrue(path.read_bytes().startswith(original+layout.START.encode()+b"\r\n"))
+        with path.open("ab") as out:
+            out.write(b"  After the table  \r\n")
+        self.call("project",name="A",action="archive")
+        self.assertTrue(path.read_bytes().startswith(original))
+        self.assertTrue(path.read_bytes().endswith(b"  After the table  \r\n"))
+
     def test_conflicts_and_unsafe_proposals(self):
         standard = layout.builtin()
         for bad in [dict(folders=["../evil"]),dict(projects="docs"),dict(private=["x"]),
@@ -378,6 +391,35 @@ class GitTests(Isolated):
         self.assertEqual((self.root/".git/index").read_bytes(),before)
         self.assertFalse((self.root/".git/index.lock").exists())
         self.assertEqual(source.head(self.root),old)
+
+    def test_recreated_staged_deletion(self):
+        file = self.root/"repeat.md"
+        file.write_text("old")
+        self.commit(file.name)
+        self.local("rm",file.name)
+        file.write_text("replacement")
+        rows = self.do("status")["changes"]
+        self.assertEqual(len(rows),1)
+        self.assertEqual(self.do("summary")["count"],1)
+        self.assertIn("partially staged",rows[0]["blocked"])
+        with self.assertRaisesRegex(ValueError,"partially staged"):
+            self.commit(file.name)
+        self.assertEqual(self.local("diff","--cached","--name-status"),"D\trepeat.md")
+        self.assertEqual(file.read_text(),"replacement")
+
+    def test_commit_review_binds_branch_and_mode(self):
+        file = self.root/"run.sh"
+        file.write_text("#!/bin/sh\n")
+        self.commit(file.name)
+        file.write_text("#!/bin/sh\nexit 0\n")
+        ticket = self.do("review",paths=[file.name])["ticket"]
+        self.do("branch",branch="next")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            self.do("commit",paths=[file.name],message="review",ticket=ticket)
+        ticket = self.do("review",paths=[file.name])["ticket"]
+        file.chmod(0o755)
+        with self.assertRaisesRegex(ValueError,"changed"):
+            self.do("commit",paths=[file.name],message="review",ticket=ticket)
 
     def test_private_folders_and_large_files(self):
         structure = layout.builtin()

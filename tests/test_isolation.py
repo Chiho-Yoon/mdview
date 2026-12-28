@@ -95,6 +95,11 @@ class IsolationTests(Isolated):
                 self.assertIn(sid,alert["chat"])
                 card=item.load(sid)["items"][-1]
                 self.assertEqual(card["tool"],"AskUserQuestion")
+                if i == 0:
+                    store.trust(self.wid,False)
+                    self.assertFalse(item.send(sid,kind="perm",id=card["id"],behavior="answer",
+                                               answers={"method":"HF","detail":"고정 밀도"})["ok"])
+                    store.trust(self.wid,True)
                 self.assertTrue(item.send(sid,kind="perm",id=card["id"],behavior="answer",
                                           answers={"method":"HF","detail":"고정 밀도"})["ok"])
             for i,item in enumerate(services):
