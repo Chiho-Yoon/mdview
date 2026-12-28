@@ -143,8 +143,14 @@ struct SettingsView: View {
                         LabeledContent(L("Document servers"),value:String(model.app?.servers.count ?? 0))
                         Text(L("Application data")+"\n"+Backend.support.path).textSelection(.enabled)
                     default:
-                        Text("MDView " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
-                        Text(L("Your documents and AI, together."))
+                        HStack(spacing:14) {
+                            AppLogo(size:66)
+                            VStack(alignment:.leading,spacing:5) {
+                                Text("MDView " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
+                                    .font(.title2.bold())
+                                Text(L("Your documents and AI, together.")).foregroundStyle(.secondary)
+                            }
+                        }.padding(.vertical,6)
                         Button(L("View License")) { NSWorkspace.shared.open(Backend.resources.appendingPathComponent("LICENSE")) }
                         Button(L("Third-Party Notices")) { NSWorkspace.shared.open(Backend.resources.appendingPathComponent("THIRD_PARTY_NOTICES.md")) }
                         if let page = Bundle.main.object(forInfoDictionaryKey:"ReleaseURL") as? String, let url=URL(string:page),url.scheme=="https" {

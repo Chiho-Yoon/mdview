@@ -25,7 +25,7 @@ ARCHIVES = {
     "arm64": ("aarch64", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
     "x86_64": ("x86_64", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995")
 }
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 NAME = "MDView Public"
 
 # For an explicitly requested local design review only. No provider marks
@@ -121,6 +121,19 @@ def sign(target, identity):
         raise SystemExit(error.stderr.decode(errors="replace")) from error
 
 
+def app_icon(tmp, files):
+    source = ROOT / audit.ARTWORK
+    audit.check(source)
+    # Keep the unmasked artwork separate from the system's Finder icon.
+    artwork = files / "MDView.png"
+    shutil.copyfile(source, artwork)
+    icon = tmp / "MDView.iconset"
+    icon.mkdir()
+    run("xcrun", "swift", "-module-cache-path", BUILD / "ClangCache",
+        ROOT / "macos/Resources/Icon.swift", artwork, icon)
+    run("iconutil", "-c", "icns", icon, "-o", files / "MDView.icns")
+
+
 def bundle(tmp, arch, identity, *, include_preview_marks=False):
     app = tmp / (NAME+".app")
     contents = app / "Contents"
@@ -128,18 +141,15 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     binary = contents / "MacOS" / "MDView"
     binary.parent.mkdir(parents=True)
     files.mkdir()
-    icon = tmp / "MDView.iconset"
-    icon.mkdir()
     os.environ["CLANG_MODULE_CACHE_PATH"] = str(BUILD / "ClangCache")
     os.environ["COPYFILE_DISABLE"] = "1"
     code = sorted(p for d in ("App","Settings","Windows") for p in (ROOT/"macos"/d).glob("*.swift"))
     run("xcrun","swiftc","-swift-version","6","-target",arch+"-apple-macos14.0","-module-cache-path",
         os.environ["CLANG_MODULE_CACHE_PATH"],"-O","-file-prefix-map",str(ROOT)+"=.","-o",binary,*code)
-    run("xcrun","swift","-module-cache-path",os.environ["CLANG_MODULE_CACHE_PATH"],ROOT/"macos/Resources/Icon.swift",icon)
-    run("iconutil","-c","icns",icon,"-o",files/"MDView.icns")
+    app_icon(tmp, files)
     notification_sound(files/"Bubble.wav")
     info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable="MDView",CFBundleIconFile="MDView.icns",
-                CFBundleIdentifier="org.mdview.workspace",CFBundlePackageType="APPL",CFBundleVersion="30",
+                CFBundleIdentifier="org.mdview.workspace",CFBundlePackageType="APPL",CFBundleVersion="31",
                 CFBundleShortVersionString=VERSION,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True,
                 CFBundleDevelopmentRegion="en",CFBundleLocalizations=["en","ko"],
                 NSDocumentsFolderUsageDescription="Read and edit files in the workspace you selected.",

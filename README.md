@@ -1,3 +1,5 @@
+<img src="macos/Resources/MDView.png" width="88" height="88" alt="" align="right">
+
 # MDView for macOS
 
 Read and edit documents beside an AI conversation in a folder you choose. MDView keeps a file list, a document pane and a chat pane in one window. A general workspace can stay an ordinary directory. A research workspace adds Markdown templates, shared instructions and a project index.

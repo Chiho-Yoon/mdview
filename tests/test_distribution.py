@@ -1,8 +1,9 @@
-"""Distribution gates run with temporary files and mocked external commands."""
+"""Distribution checks with temporary files, native icon tools and mocked publishing."""
 import hashlib
 import io
 import os
 from pathlib import Path
+import struct
 import sys
 import tarfile
 import tempfile
@@ -72,6 +73,36 @@ class DistributionTests(unittest.TestCase):
             with patch.dict(os.environ, RELEASE_URL=""):
                 with self.assertRaisesRegex(ValueError, "Unexpected local preview"):
                     build.preview_marks(root, "-")
+
+    def test_only_reviewed_logo_is_allowed(self):
+        original = audit.ROOT / audit.ARTWORK
+        audit.check(original)
+        self.assertFalse(audit.allowed("macos/Resources/Other.png", audit.SOURCE))
+        with tempfile.TemporaryDirectory() as temp, patch.object(audit, "ROOT", Path(temp).resolve()):
+            copy = audit.ROOT / audit.ARTWORK
+            copy.parent.mkdir(parents=True)
+            copy.write_bytes(original.read_bytes() + b"unreviewed metadata")
+            with self.assertRaisesRegex(ValueError, "replacement artwork"):
+                audit.check(copy)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Uses the macOS icon utility")
+    def test_installed_icon_and_retina_representations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp).resolve()
+            files = folder / "Resources"
+            files.mkdir()
+            build.app_icon(folder, files)
+            self.assertEqual((files / "MDView.png").read_bytes(), (audit.ROOT / audit.ARTWORK).read_bytes())
+            unpacked = folder / "Check.iconset"
+            build.run("iconutil", "-c", "iconset", files / "MDView.icns", "-o", unpacked)
+            expected = {f"icon_{points}x{points}{suffix}.png": points * scale
+                        for points in (16, 32, 128, 256, 512) for scale, suffix in ((1, ""), (2, "@2x"))}
+            self.assertEqual({p.name for p in unpacked.glob("*.png")}, set(expected))
+            for filename, size in expected.items():
+                with self.subTest(file=filename):
+                    header = (unpacked / filename).read_bytes()[:26]
+                    self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(struct.unpack(">IIBB", header[16:26]), (size, size, 8, 6))  # RGBA
 
     def test_generated_sound(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -193,7 +193,7 @@ struct SetupWizard:View {
     var languageChoice:some View {
         VStack(spacing:16) {
             Spacer()
-            Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:90,height:90)
+            AppLogo(size:104)
             Text("MDView").font(.system(size:32,weight:.bold))
             VStack(spacing:4) {
                 Text("Choose your language").font(.title2.weight(.medium))

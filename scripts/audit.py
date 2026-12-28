@@ -6,6 +6,8 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+ARTWORK = "macos/Resources/MDView.png"
+ARTWORK_SHA256 = "802721d715c9051d5d00bd34f480e0fda70d71a4dc8ec2260690ccade587ec9d"
 RESOURCES = (
     r"frontend/locale/ko\.json",
     r"backend/(?:[a-z]+/)?[a-z_-]+\.py",
@@ -17,6 +19,7 @@ RESOURCES = (
     r"LICENSE|THIRD_PARTY_NOTICES\.md",
 )
 SOURCE = RESOURCES + (
+    re.escape(ARTWORK),
     r"macos/(?:App|Windows|Settings|Resources)/[A-Za-z]+\.swift",
     r"scripts/(?:[a-z_]+\.py|vendor\.sha256)",
     r"tests/test_[a-z_]+\.py",
@@ -39,6 +42,10 @@ def check(path, rules=SOURCE):
     name = path.relative_to(ROOT).as_posix()
     if not allowed(name, rules) or path.is_symlink() or not path.is_file() or path.resolve() != path:
         raise ValueError("Review unexpected source file: " + name)
+    if name == ARTWORK:
+        if path.stat().st_size > 3_000_000 or hashlib.sha256(path.read_bytes()).hexdigest() != ARTWORK_SHA256:
+            raise ValueError("Review replacement artwork and metadata before updating the MDView icon digest.")
+        return
     if path.stat().st_size > 1_000_000:
         raise ValueError("Unexpectedly large source file: " + name)
     if name.startswith(("frontend/vendor/", "licenses/python/")):
@@ -77,7 +84,7 @@ def resources():
 
 
 def audit():
-    entries = set(resources())
+    entries = set(resources()) | {ROOT / ARTWORK}
     if (ROOT / ".git").exists():
         listing = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT)
         paths = [ROOT / name.decode() for name in listing.split(b"\0") if name]

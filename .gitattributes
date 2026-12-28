@@ -1,4 +1,5 @@
 * text=auto eol=lf
+macos/Resources/MDView.png binary
 frontend/vendor/** -text -whitespace
 frontend/vendor/fonts/** binary
 licenses/python/** -text -whitespace

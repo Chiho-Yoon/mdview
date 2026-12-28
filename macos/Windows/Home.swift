@@ -9,7 +9,7 @@ struct Welcome:View {
             HStack(spacing:0) {
                 VStack(alignment:.leading,spacing:10) {
                     HStack(spacing:10) {
-                        Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:60,height:60)
+                        AppLogo(size:60)
                         VStack(alignment:.leading,spacing:3) {
                             Text("MDView").font(.system(size:26,weight:.bold))
                             Text(L("Your documents and AI, together.")).font(.callout).foregroundStyle(.secondary)

@@ -1,3 +1,5 @@
+<img src="macos/Resources/MDView.png" width="88" height="88" alt="" align="right">
+
 # MDView 맥용 사용 안내
 
 MDView는 왼쪽에서 파일을 찾고 가운데에서 문서를 읽거나 편집하면서 오른쪽에서 AI와 대화하는 로컬 중심의 앱입니다. 앱에서 한국어와 영어를 선택할 수 있습니다.

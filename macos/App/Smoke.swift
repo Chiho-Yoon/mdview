@@ -41,6 +41,7 @@ extension Viewer {
         if CommandLine.arguments.contains("--render-previews") {
             try await renderPreviews()
         }
+        try checkAppIcon()
         try await checkSetup(root)
         var cases = [Workspace]()
         for folder in ["Research 한글 中文","Empty"] {
@@ -330,6 +331,36 @@ extension Viewer {
         throw Failure("The layout review window did not open.")
     }
 
+    // Exercise the installed Dock view without capturing the user's desktop.
+    private func checkAppIcon() throws {
+        guard AppLogo.artwork?.isValid == true, let tile = NSApp.dockTile.contentView as? DockLogo,
+              !tile.bounds.isEmpty, let name = Bundle.main.object(forInfoDictionaryKey:"CFBundleIconFile") as? String,
+              NSImage(contentsOf:Backend.resources.appendingPathComponent(name))?.isValid == true,
+              let preview = NSBitmapImageRep(bitmapDataPlanes:nil, pixelsWide:512, pixelsHigh:512,
+                bitsPerSample:8, samplesPerPixel:4, hasAlpha:true, isPlanar:false, colorSpaceName:.deviceRGB,
+                bytesPerRow:0, bitsPerPixel:0), let context = NSGraphicsContext(bitmapImageRep:preview)
+        else { throw Failure("The app artwork or Dock view is missing.") }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x:512/tile.bounds.width, y:512/tile.bounds.height)
+        tile.draw(tile.bounds)
+        NSGraphicsContext.restoreGraphicsState()
+        if CommandLine.arguments.contains("--render-previews") {
+            try preview.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent("dock.png"))
+        }
+        // A horizontal line through the curl and antenna must have a clear gap
+        // between them. The blue document must be visible above a clear margin.
+        func alpha(_ x:Int, _ y:Int) -> CGFloat {
+            preview.colorAt(x:x, y:y)?.alphaComponent ?? -1
+        }
+        guard alpha(126,54) > 0.9, alpha(420,54) > 0.9, (0...0.08).contains(alpha(256,54)),
+              alpha(256,451) > 0.9, (0...0.08).contains(alpha(256,474)),
+              (0...0.08).contains(alpha(420,32)) else {
+            throw Failure("Check the Dock icon's curl, antenna, page edge and transparent margins.")
+        }
+        print("PASS: transparent Dock tile, curl, antenna, page and Finder resource")
+    }
+
     // Render this test process's SwiftUI views offscreen. Never capture the desktop.
     private var output:URL {
         URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
@@ -384,6 +415,7 @@ extension Viewer {
             try await draw("welcome-light"+suffix,780,600){ Welcome(model:demo) }
             NSApp.appearance = original
             try await draw("general"+suffix,840,590){ SettingsView(model:model,selection:"General") }
+            try await draw("about"+suffix,840,590){ SettingsView(model:model,selection:"About") }
             for step in SetupStep.allCases where step != .language {
                 var draft=SetupDraft(step:step)
                 draft.name = code == "ko" ? "나의 연구" : "My Research"

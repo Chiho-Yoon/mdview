@@ -27,6 +27,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.app = self
+        AppLogo.installDockIcon()
         UserDefaults.standard.register(defaults:["theme":"System","font":"System","fontSize":16,"sound":true,"alerts":true])
         makeMenu()
         if !testing {
