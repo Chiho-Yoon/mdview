@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a relocatable Mac app. No installation, upload or account changes."""
+"""Build a relocatable Mac app. Install for the current user only with --install."""
 import argparse
 import hashlib
 import math
@@ -219,6 +219,43 @@ def verify_installer(mount, options):
     run("/usr/bin/codesign", "--verify", "--deep", "--strict", root/(NAME+".app"))
 
 
+def verify_copy(app):
+    run("/usr/bin/codesign", "--verify", "--deep", "--strict",
+        f'-R=identifier "{BUNDLE_ID}"', app)
+
+
+def app_archive(tmp, app, archive):
+    """Package only the app and verify the unpacked bundle, including Sparkle symlinks."""
+    staged = tmp / archive.name
+    unpacked = tmp / "zip-check"
+    # The freshly built app has no resource forks. Avoid machine-specific AppleDouble files.
+    run("/usr/bin/ditto", "-c", "-k", "--keepParent", "--norsrc", app, staged)
+    run("/usr/bin/ditto", "-x", "-k", staged, unpacked)
+    verify_copy(unpacked / app.name)
+    os.replace(staged, archive)
+
+
+def install_app(app):
+    """Keep dist intact and publish a complete, verified copy without replacing another app."""
+    folder = Path.home() / "Applications"
+    target = folder / app.name
+    if folder.is_symlink():
+        raise SystemExit(f"{folder} is a symbolic link. Choose a folder in Finder instead.")
+    folder.mkdir(exist_ok=True)
+    conflict = f"{target} already exists. Nothing was replaced. Your new build is at {app}."
+    if os.path.lexists(target):
+        raise SystemExit(conflict)
+    with tempfile.TemporaryDirectory(prefix=".mdview-", dir=folder) as staging:
+        copy = Path(staging) / app.name
+        run("/usr/bin/ditto", app, copy)
+        verify_copy(copy)
+        # The destination can appear during the copy. mv -n returns success even if it skips.
+        run("/bin/mv", "-n", copy, folder)
+        if copy.exists():
+            raise SystemExit(conflict)
+    return target
+
+
 def disk_image(tmp, app, image):
     wheels = [str(cached(Path(path).name, "https://files.pythonhosted.org/packages/"+path, digest))
               for path,digest in WHEELS]
@@ -296,11 +333,15 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch",choices=ARCHIVES,default=platform.machine())
+    parser.add_argument("--install",action="store_true",help="Copy the app into ~/Applications without overwriting")
+    parser.add_argument("--zip",action="store_true",help="Create a ZIP containing only mdview.app")
     parser.add_argument("--dmg",action="store_true")
     parser.add_argument("--preview-marks",action="store_true",help="Use local design assets in an ad hoc preview only")
     args = parser.parse_args()
-    if args.dmg and args.arch != "arm64":
-        parser.error("The current disk image and update channel support Apple silicon only.")
+    if (args.dmg or args.zip or args.install) and args.arch != "arm64":
+        parser.error("Packaging and installation currently support Apple silicon only.")
+    if args.zip and args.preview_marks:
+        parser.error("The app ZIP cannot contain private preview marks.")
     identity = os.environ.get("SIGN_IDENTITY","-")
     os.umask(0o022)
     os.chdir(ROOT)
@@ -313,11 +354,15 @@ def main():
         app = bundle(tmp,args.arch,identity,include_preview_marks=args.preview_marks)
         target = dest/app.name
         if target.exists():
-            if target.is_symlink() or plistlib.loads((target/"Contents/Info.plist").read_bytes()).get("CFBundleIdentifier") != "org.mdview.workspace":
+            if target.is_symlink() or plistlib.loads((target/"Contents/Info.plist").read_bytes()).get("CFBundleIdentifier") != BUNDLE_ID:
                 raise ValueError("Refusing to replace an unrelated app.")
             target.rename(tmp/"old.app")
         app.rename(target)
         print(target,flush=True)
+        if args.zip:
+            archive = dest / f"{NAME}-{VERSION}-{args.arch}.zip"
+            app_archive(tmp, target, archive)
+            print(archive,flush=True)
         if args.dmg:
             image = dest / f"{NAME}-{VERSION}-{args.arch}.dmg"
             disk_image(tmp,target,tmp/image.name)
@@ -329,6 +374,8 @@ def main():
             if not os.environ.get("RELEASE_URL"):
                 info = plistlib.loads((target/"Contents/Info.plist").read_bytes())
                 print(appcast.write(tmp/"sparkle/bin",info,image,BUILD/"preview-update.key"))
+        if args.install:
+            print(f"Installed {install_app(target)}")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@
 
 > mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
-영문 README에서 한국어판과 두 언어의 사용 설명서로 연결되는 링크를 GitHub 화면에서 확인하세요. 첫 공증 릴리스를 게시한 뒤 양쪽 README와 사용 설명서의 소스 시험판 안내를 검증한 설치본 링크와 체크섬 확인 방법으로 바꾸세요.
+영문 README에서 한국어판과 두 언어의 사용 설명서로 연결되는 링크를 GitHub 화면에서 확인하세요. 첫 공증 릴리스를 게시한 뒤 양쪽 README와 사용 설명서의 미공증 시험판 안내를 검증한 설치본 링크와 체크섬 확인 방법으로 바꾸세요.
 
 ## 소스 검토
 
@@ -38,6 +38,8 @@ python3 scripts/build.py --arch arm64 --dmg
 단위 테스트는 임시 디렉터리, 모의 모델 프로세스, 루프백 서비스, 로컬 bare Git 저장소를 사용합니다. Mac 앱 기본 동작 시험은 오프라인 Markdown, KaTeX, 이미지, PDF 프레임과 응답, HTML 격리, 로컬 편집, 동시 창, 초안과 알림이 연결되는 창, 구조 검토와 빈 프로젝트 대화로의 이동을 검사합니다. 실제 계정, PDF의 실제 모양과 macOS의 알림 전달은 별도 확인이 필요합니다.
 
 ### 설치와 업데이트 시험
+
+앱 하나만 담은 로컬 ZIP은 `python3 scripts/build.py --arch arm64 --zip`으로 만듭니다. 빌드 과정에서 ZIP을 다시 풀어 앱을 검증한 뒤 압축 파일을 저장합니다. `mdview.app`만 들어 있는지, 압축 해제 후 앱이 열리고 프레임워크 링크가 유지되는지 확인하세요. 별도의 시험 계정에서 README 명령과 `--install`을 시험하세요. 같은 위치에 다른 앱을 둔 상태로 한 번 더 실행해 기존 앱이 보존되는지 확인합니다. 이 시험판 ZIP은 공증된 DMG 및 서명된 Sparkle 업데이트와 별도로 관리합니다.
 
 빌드는 고정된 [Sparkle 바이너리](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)와 `scripts/build.py`에 지정한 패키징용 wheel을 내려받습니다. 사용 전에 해시를 확인하며 arm64 프레임워크와 서명된 보조 프로그램만 앱에 포함합니다. 디스크 이미지는 한영 안내, Retina 배경, 화살표와 응용 프로그램 바로가기가 있는 아이콘 보기로 열립니다. Finder의 밝은 화면과 어두운 화면에서 링크 대상과 배치를 확인하세요.
 

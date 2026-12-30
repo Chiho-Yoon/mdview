@@ -10,7 +10,7 @@ Use `mdview` for both the repository and the app. Set the GitHub About descripti
 
 > mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
-The default README links to the Korean version and the two user guides. Verify these links in GitHub's rendered view. Keep the source preview notice until the first notarized release is available. Then replace it in both languages with the tested installer link and checksum instructions.
+The default README links to the Korean version and the two user guides. Verify these links in GitHub's rendered view. Keep the preview warning until the first notarized release is available. Then update both READMEs and guides with the tested installer link and checksum instructions.
 
 ## Verify the source
 
@@ -38,6 +38,8 @@ The current release target is Apple silicon. Use the optional `--render-previews
 The unit tests use temporary directories, mock model processes, loopback services and local bare Git repositories. The native smoke test verifies offline Markdown, KaTeX, images, a PDF frame and response, HTML isolation, local editing, concurrent windows, draft and alert routing, structure review and navigation to an empty project chat. It does not confirm real accounts, native PDF appearance or OS delivery of notifications.
 
 ### Test installation and updates
+
+For a local app-only ZIP, run `python3 scripts/build.py --arch arm64 --zip`. The build unpacks the ZIP and verifies the app before saving the archive. Check that it contains only `mdview.app`, opens after extraction, and retains the framework links. Test the README command and `--install` in a disposable user account, including a second run with another app at the destination. The original must stay intact. This preview ZIP is separate from the notarized DMG and the signed Sparkle update feed.
 
 The build fetches a pinned [Sparkle binary](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) and the packaging wheels listed in `scripts/build.py`. It checks the digests before use and embeds only the arm64 framework and its signed helpers. The disk image opens in icon view with bilingual instructions, a Retina background, an arrow and an Applications link. Check the link target and the layout in light and dark Finder windows.
 

@@ -12,6 +12,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 import wave
+from zipfile import ZipFile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from scripts import audit, build, release
@@ -95,6 +96,76 @@ class DistributionTests(unittest.TestCase):
                 run.assert_called_with("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
 
             build.disk_image(root,app,root/"image.dmg")
+
+    @unittest.skipUnless(sys.platform == "darwin", "Uses macOS ditto and mv")
+    def test_standalone_zip_and_per_user_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home = root / "시험 사용자"
+            home.mkdir()
+            app = root / "dist/mdview.app"
+            versions = app / "Contents/Frameworks/Sparkle.framework/Versions"
+            (versions / "B").mkdir(parents=True)
+            (versions / "B/Sparkle").write_bytes(b"fixture")
+            (versions / "Current").symlink_to("B")
+            (app.parent / "other.txt").write_text("outside")
+            archive = app.parent / "mdview.zip"
+
+            def check_copy(bundle):
+                links = bundle / versions.relative_to(app)
+                self.assertEqual((links / "Current").readlink(), Path("B"))
+                self.assertEqual((links / "Current/Sparkle").read_bytes(), b"fixture")
+
+            with patch.object(Path, "home", return_value=home), \
+                 patch.object(build, "verify_copy", side_effect=check_copy) as verify:
+                build.app_archive(root, app, archive)
+                with ZipFile(archive) as packaged:
+                    self.assertEqual({p.split("/")[0] for p in packaged.namelist()}, {"mdview.app"})
+                    self.assertFalse(any("/._" in p for p in packaged.namelist()))
+                installed = build.install_app(app)
+                self.assertEqual(installed, home / "Applications/mdview.app")
+                self.assertEqual(verify.call_count, 2)
+                check_copy(installed)
+                check_copy(app)
+                (installed / "keep").write_text("previous copy")
+                with self.assertRaisesRegex(SystemExit, "already exists"):
+                    build.install_app(app)
+                self.assertEqual((installed / "keep").read_text(), "previous copy")
+                self.assertFalse((installed / app.name).exists())
+
+    @unittest.skipUnless(sys.platform == "darwin", "Uses macOS ditto and mv")
+    def test_install_preserves_a_conflict_appearing_during_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            app = root / "mdview.app"
+            app.mkdir()
+            (app / "new").touch()
+            target = root / "Applications/mdview.app"
+            with patch.object(Path, "home", return_value=root), \
+                 patch.object(build, "verify_copy", side_effect=lambda _: target.mkdir()):
+                with self.assertRaisesRegex(SystemExit, "already exists"):
+                    build.install_app(app)
+            self.assertEqual(list(target.iterdir()), [])
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_install_rejects_links_before_copying(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            folder = root / "Applications"
+            folder.mkdir()
+            (folder / "mdview.app").symlink_to("absent")
+            with patch.object(Path, "home", return_value=root), patch.object(build, "run") as run:
+                with self.assertRaisesRegex(SystemExit, "already exists"):
+                    build.install_app(root / "mdview.app")
+                run.assert_not_called()
+
+    def test_private_preview_marks_cannot_enter_the_app_zip(self):
+        with patch.object(sys, "argv", ["build.py", "--arch", "arm64", "--zip", "--preview-marks"]), \
+             patch.object(sys, "stderr", io.StringIO()) as error, patch.object(build, "bundle") as make:
+            with self.assertRaises(SystemExit):
+                build.main()
+            self.assertIn("private preview marks", error.getvalue())
+            make.assert_not_called()
 
     def test_preview_images_are_local_and_never_enter_releases(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(build, "BUILD", Path(temp).resolve()):

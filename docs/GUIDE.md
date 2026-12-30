@@ -8,11 +8,21 @@
 
 You need an **Apple silicon Mac running macOS 14 or later**. The app includes Python, Markdown rendering, KaTeX and its fonts. Once installed, you can read and edit documents offline without an account.
 
-This is a source preview. You can [build locally](../README.md#build-from-source) and open `dist/arm64/mdview.app` directly. A local build has an ad hoc signature. macOS may block copies downloaded from someone else. A public installer is pending signing and notarization.
+### If you have the app ZIP
 
-When a verified release is available, open its DMG, drag **mdview** onto **Applications**, wait for the copy to finish and eject the disk image. Launch the installed copy.
+1. Open **Downloads** in Finder. Double-click the Apple silicon app ZIP if you don’t already see `mdview.app`. Finder may hide the `.app` extension. If you see a folder with a README and scripts, you have the [source ZIP](#if-you-have-the-source-code).
+2. Press **⇧⌘H** to go to your home folder. Open **Applications** there, or create it with **⇧⌘N** in Finder if it’s missing. Drag `mdview.app` from Downloads into this folder. You can also use the [Terminal command](../README.md#install-the-app) to check and move the app.
+3. Open **mdview** from `~/Applications`. The preview has an ad hoc signature. The check confirms the expected app identifier and signature integrity. It cannot establish who published the app. Apple has not notarized this build, so [macOS may block it](https://support.apple.com/en-us/102445). If that happens, use trusted source code to build locally or wait for a notarized release.
 
-> **Already have an app with the same name?** Finder may treat names that differ only in capitalization as identical. Cancel a replace prompt if you want to keep the existing app. Use a separate folder such as `~/Applications`. For previews before 0.8.0, save your work, end active processes and quit the previous preview with **⌥⌘Q**. Install this version manually once. The workspace app keeps its existing settings and chat storage.
+### If you have the source code
+
+Follow [Build from source](../README.md#build-from-source). The `--install` option installs the app for your account. To try it without installing, omit that option and open `dist/arm64/mdview.app` directly.
+
+### If the name is already taken
+
+`~/Applications` belongs to your account. `/Applications` is shared across the Mac. Finder may treat names differing only in case as identical. Cancel any unexpected replacement prompt. If the Terminal command reports `not overwritten`, the new copy stays in Downloads. Review both apps before moving either one.
+
+To replace an earlier preview, save your work, end active assistant processes and quit it with **⌥⌘Q**. Move only that earlier preview to a backup folder, then install the new copy. Versions before 0.8.0 need this manual installation once. The workspace app keeps its previous settings and chat storage.
 
 ## First launch
 
