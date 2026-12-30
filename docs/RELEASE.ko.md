@@ -8,7 +8,7 @@
 
 저장소와 앱 모두 소문자 `mdview`를 씁니다. GitHub의 About 설명에 아래 문구를 사용하세요.
 
-> mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
+> mdview is a local-first Markdown workspace for Mac that makes context engineering easier for researchers using Codex or Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
 복제 명령의 GitHub 주소가 실제 저장소와 일치하는지, 한영 README와 사용 설명서의 링크가 정상인지 확인하세요. 첫 공증 릴리스를 게시한 뒤 두 언어로 검증한 설치본 링크와 체크섬 확인 방법을 추가하세요.
 
@@ -39,7 +39,7 @@ python3 scripts/build.py --arch arm64
 
 ### 설치와 업데이트 시험
 
-시험용 계정에서 `python3 scripts/build.py --arch arm64 --install`을 실행하세요. `~/Applications/mdview.app`을 열어 본 뒤 같은 명령을 다시 실행합니다. 설치된 앱이 그대로 유지되고 새 빌드는 `dist/arm64/`에 남는지 확인하세요. 소스 ZIP을 풀어서 같은 절차를 시험하세요.
+시험용 계정에서 `python3 scripts/build.py --arch arm64 --install`을 실행하세요. `~/Applications/mdview.app`을 열고 종료한 뒤 같은 명령을 다시 실행합니다. Return을 누르면 기존 앱이 유지되고 새 빌드가 `dist/arm64/`에 남는지 확인하세요. 다시 실행해 `y`로 교체한 뒤 새 앱을 열어 보세요. 같은 경로에 다른 앱이나 심볼릭 링크가 있을 때 보호되는지도 확인합니다. 소스 ZIP을 풀어서 같은 절차를 시험하세요.
 
 이후 패키징과 업데이트 검사는 향후 설치본 배포를 위한 절차입니다. 디스크 이미지를 시험하려면 `python3 scripts/build.py --arch arm64 --dmg`를 실행하세요. 로컬 시험용 압축 파일은 공개하지 마세요.
 

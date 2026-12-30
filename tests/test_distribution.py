@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import plistlib
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -265,6 +266,93 @@ class DistributionTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit,"Notarize"):
                 release.main()
             command.assert_not_called()
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Uses ditto and macOS directory exchange")
+class ReplacementTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, "home", return_value=root))
+        self.enterContext(patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)))
+        self.enterContext(patch.object(sys, "stdout", io.StringIO()))
+        self.ask = self.enterContext(patch("builtins.input", return_value="y"))
+        self.verify = self.enterContext(patch.object(build, "verify_copy"))
+        self.target = root / "Applications/mdview.app"
+        self.source = root / "dist/mdview.app"
+        for app, label in [(self.target, "old"), (self.source, "new")]:
+            (app / "Contents").mkdir(parents=True)
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": build.BUNDLE_ID}))
+            (app / label).touch()
+
+    def assert_kept(self):
+        self.assertTrue((self.target / "old").is_file())
+        self.assertFalse((self.target / "new").exists())
+        self.assertTrue((self.source / "new").is_file())
+        self.assertEqual(list(self.target.parent.iterdir()), [self.target])
+
+    def test_explicit_confirmation_exchanges_only_the_installed_bundle(self):
+        with patch.dict(os.environ, LC_ALL="ko_KR.UTF-8"):
+            self.assertEqual(build.install_app(self.source), self.target)
+        prompt = self.ask.call_args.args[0]
+        self.assertIn(str(self.target), prompt)
+        self.assertIn("교체할까요? [y/N]", prompt)
+        self.assertEqual(self.verify.call_count, 2)
+        self.assertFalse((self.target / "old").exists())
+        self.assertTrue((self.target / "new").is_file())
+        self.assertTrue((self.source / "new").is_file())
+        self.assertEqual(list(self.target.parent.iterdir()), [self.target])
+
+    def test_default_no_invalid_input_and_interruptions_keep_both_copies(self):
+        for answer in ("", "n", "maybe", EOFError, KeyboardInterrupt):
+            with self.subTest(answer=answer):
+                self.ask.side_effect = [answer]
+                self.assertIsNone(build.install_app(self.source))
+                self.assert_kept()
+
+    def test_no_confirmation_from_a_pipe(self):
+        with patch.object(sys, "stdin", io.StringIO("y\n")):
+            with self.assertRaisesRegex(SystemExit, "Terminal"):
+                build.install_app(self.source)
+        self.ask.assert_not_called()
+        self.assert_kept()
+
+    def test_unrelated_or_malformed_bundle_never_prompts(self):
+        for info in (plistlib.dumps({"CFBundleIdentifier": "example.other"}), b"<?xml version='1.0'?><plist>"):
+            (self.target / "Contents/Info.plist").write_bytes(info)
+            with self.assertRaisesRegex(SystemExit, "already exists"):
+                build.install_app(self.source)
+            self.ask.assert_not_called()
+            self.assert_kept()
+
+    def test_invalid_signatures_cannot_replace_an_install(self):
+        failure = subprocess.CalledProcessError(1, "codesign")
+        self.verify.side_effect = failure
+        with self.assertRaisesRegex(SystemExit, "could not be verified"):
+            build.install_app(self.source)
+        self.ask.assert_not_called()
+        self.assert_kept()
+        self.verify.side_effect = [None, failure]
+        with self.assertRaises(subprocess.CalledProcessError):
+            build.install_app(self.source)
+        self.assert_kept()
+
+    def test_rechecks_the_app_after_confirmation(self):
+        def change_bundle(_):
+            info = self.target / "Contents/Info.plist"
+            info.rename(info.with_suffix(".old"))
+            info.write_bytes(info.with_suffix(".old").read_bytes())
+            return "yes"
+
+        self.ask.side_effect = change_bundle
+        with self.assertRaisesRegex(SystemExit, "changed during installation"):
+            build.install_app(self.source)
+        self.assert_kept()
+
+    def test_failed_swap_leaves_both_bundles_in_place(self):
+        with patch.object(build, "swap_apps", side_effect=OSError(5, "swap failed")):
+            with self.assertRaisesRegex(SystemExit, "swap failed"):
+                build.install_app(self.source)
+        self.assert_kept()
 
 
 if __name__ == "__main__":

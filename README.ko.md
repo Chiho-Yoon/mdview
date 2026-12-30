@@ -1,66 +1,56 @@
-<img src="macos/Resources/mdview.png" width="94" alt="mdview 앱 아이콘" align="right">
+<img src="macos/Resources/mdview.png" width="92" alt="mdview 앱 아이콘" align="right">
 
 # mdview
 
-**Mac용 Markdown 워크스페이스**입니다. 한 창에서 파일을 찾고 문서를 편집하며 Codex나 Claude Code와 대화하세요.
+mdview는 **연구용 컨텍스트 엔지니어링을 쉽게 해 주는 Mac용 Markdown 워크스페이스**입니다. 한 창에서 자료를 읽고 편집하며 Codex나 Claude Code와 대화하세요. 연구 목표와 결정 이유, 다음 할 일을 문서에 남겨 두면 새 대화에서도 처음부터 설명할 필요 없이 연구를 이어갈 수 있습니다.
 
-[English](README.md) · [빌드와 설치](#소스에서-빌드하기) · [사용 설명서](docs/GUIDE.ko.md) · [개인정보와 저장 위치](docs/PRIVACY.ko.md)
+[English](README.md) · [설치하기](#설치하기) · [사용 설명서](docs/GUIDE.ko.md) · [개인정보와 저장 위치](docs/PRIVACY.ko.md)
 
-## 소스에서 빌드하기
+![mdview에서 왼쪽 파일 목록의 Notes.md를 열고 가운데 실험 기록과 오른쪽 AI의 센서 비교 답변을 함께 보는 모습](docs/images/workspace-ko.png)
 
-**Apple Silicon · macOS 14 이상 · 한국어와 영어 지원**
+*예시 자료와 모의 대화를 띄운 mdview 화면입니다.*
 
-이번 시험판은 소스 코드만 배포합니다. Swift 6, macOS SDK, Python 3.11 이상이 필요합니다. 처음 빌드할 때는 인터넷에서 Python 런타임과 Sparkle을 내려받아 검증합니다.
+| 패널 | 할 수 있는 일 |
+| --- | --- |
+| **왼쪽 · 파일** | 작업 폴더를 탐색하고 읽을 파일을 고릅니다. 위 화면에서는 실험 기록인 `Notes.md`를 열었습니다. |
+| **가운데 · 문서** | 표와 수식이 있는 Markdown을 읽고 편집합니다. PDF, 이미지, HTML, 소스 코드도 볼 수 있습니다. |
+| **오른쪽 · 대화** | Codex나 Claude Code에 파일을 지정해 질문합니다. 위 예시에서는 AI가 두 센서의 평균을 비교하고 측정 횟수가 다르다는 점을 짚어 줍니다. |
 
-터미널에서 이 README가 있는 폴더로 이동한 뒤 아래 한 줄을 실행하면 **빌드와 설치가 한 번에 끝납니다.**
+## mdview로 하는 컨텍스트 엔지니어링
+
+새 대화에서 “어제 어디까지 했지?”라고 묻는다면 AI가 무엇을 읽어야 답할 수 있을까요? **컨텍스트 엔지니어링**은 AI가 작업에 필요한 자료와 판단 기준을 찾고, 지난 결정을 이어 갈 수 있도록 정보를 정리하는 일입니다.
+
+위 실험에서 센서 B의 평균이 더 높습니다. 그런데 센서 A는 측정값이 세 개이고 B는 두 개입니다. 이때 다음 대화에 꼭 남겨야 할 정보는 **왜 결론을 보류했는지**입니다.
+
+1. **근거를 확인합니다.** 가운데 `Notes.md`의 표와 오른쪽 답변을 대조합니다. 두 센서의 측정 시각이 일치하는지는 아직 모릅니다.
+2. **결정과 이유를 남깁니다.** `STATUS.md`에 “측정 횟수가 달라 센서 B의 값이 더 높다고 결론 내리기는 이르다. 원본에서 두 센서가 동시에 기록한 시각을 찾아 다시 비교한다.”라고 적습니다.
+3. **새 대화에서 이어갑니다.** 대화 목록에서 원하는 AI 옆의 **＋**를 누르고 이렇게 요청해 보세요.
+
+> Notes.md와 STATUS.md를 먼저 읽어 줘. 결론을 보류한 이유를 요약하고, 원본에서 확인해야 할 항목을 알려 줘. 파일은 그대로 둬.
+
+일반 폴더에서는 메모 한 장으로 시작해도 됩니다. 여러 프로젝트에서 같은 방식을 반복한다면 [표준 연구 템플릿](docs/GUIDE.ko.md#연구)을 써 보세요. 프로젝트별로 `PROJECT.md`에 목표를, `STATUS.md`에 진행 상황을 남깁니다. Codex와 Claude Code는 `docs/SHARED.md`의 공통 지침을 함께 참조합니다. **Plan 인터뷰**로 내 연구 방식에 맞게 구조를 설계할 수도 있습니다.
+
+## 설치하기
+
+**Apple Silicon Mac · macOS 14 이상 · 한국어와 영어 지원**
+
+이번 버전은 소스로 배포합니다. Git, Swift 6, macOS SDK, Python 3.11 이상이 필요합니다. 첫 빌드에서 Python 런타임과 Sparkle을 내려받아 검증합니다.
+
+**1. 터미널에서 아래 명령을 한 번에 실행하세요.** 현재 위치에 `mdview` 폴더를 만들고 GitHub에서 소스를 받아 앱을 빌드한 뒤 `~/Applications/mdview.app`에 설치합니다.
 
 ```sh
+git clone https://github.com/Chiho-Yoon/mdview.git &&
+cd mdview &&
 python3 scripts/build.py --arch arm64 --install
 ```
 
-스크립트가 소스를 검사하고 앱을 빌드한 뒤 `~/Applications/mdview.app`에 검증된 복사본을 설치합니다. 터미널에 `Installed`가 표시되면 Finder에서 **⇧⌘G**를 누르고 `~/Applications`를 입력한 뒤 **mdview**를 여세요.
+**2. 앱을 여세요.** 터미널에 `Installed`가 표시되면 Finder에서 **⇧⌘G**를 누르고 `~/Applications`를 입력한 뒤 **mdview**를 더블 클릭하세요.
 
-`already exists`가 표시되면 기존 앱은 그대로 유지됩니다. 새 앱은 `dist/arm64/`에 있습니다. [업데이트 방법](docs/GUIDE.ko.md#업데이트)
+**3. 첫 폴더를 고르세요.** 언어를 고르고 **안내받기**로 시작하거나 **홈 → 폴더 열기**를 선택하세요. 문서를 읽고 편집할 때는 AI 계정이 필요 없습니다. AI를 연결하면 메시지와 첨부, 도구가 읽은 내용이 해당 서비스에 전송될 수 있습니다.
 
-<details>
-<summary>GitHub에서 처음 받는 경우</summary>
+[다시 설치하거나 업데이트](docs/GUIDE.ko.md#업데이트)할 때는 기존 mdview를 교체할지 묻습니다. 앱을 종료한 뒤 `y`를 입력하면 교체하고, **Return**을 누르면 기존 앱을 유지합니다.
 
-저장소가 GitHub에 공개되면 **Code → Download ZIP**으로 소스를 받아 압축을 풀고 그 폴더에서 위 명령을 실행하세요. Git이 있다면 `mdview` 폴더가 아직 없는 위치에서 아래 한 줄로 저장소 복제부터 빌드와 설치까지 진행할 수 있습니다.
-
-```sh
-git clone https://github.com/Chiho-Yoon/mdview.git && cd mdview && python3 scripts/build.py --arch arm64 --install
-```
-
-</details>
-
-![왼쪽의 파일 목록, 표와 수식이 있는 실험 기록, 측정값을 비교하는 오른쪽 대화창](docs/images/workspace-ko.png)
-
-*예시 문서와 모의 답변을 사용한 워크스페이스 화면입니다.*
-
-## 다음 대화에서도 이어서 작업하세요
-
-Mac에 있는 폴더 하나로 시작할 수 있습니다. 작업을 마칠 때 오늘 내린 결정과 이유, 다음에 확인할 일을 Markdown 메모에 남겨 보세요. 새 대화에서는 그 메모를 먼저 읽어 달라고 하면 됩니다.
-
-- **오프라인 문서 작업** — 수식이 있는 Markdown, PDF, 이미지, HTML과 소스 코드를 엽니다. **⌘F**로 문서와 대화에서 서로 다른 단어를 찾을 수 있습니다.
-- **폴더별 대화 관리** — 여러 폴더를 각각 다른 창에 엽니다. 워크스페이스마다 대화, 초안, 첨부를 따로 보관합니다.
-- **내 연구 방식에 맞는 구조** — 빈 폴더로 시작하거나 [표준 연구 템플릿](docs/GUIDE.ko.md#연구-방식에-맞는-구조-고르기)을 적용할 수 있습니다. 나만의 구조는 Plan 인터뷰로 설계하고 개별 프로젝트는 대화로 시작하세요.
-- **변경 이력 관리** — 변경 내용을 확인하고 선택한 파일만 이 Mac에 커밋합니다. GitHub로 푸시하기 전에 목적지와 전송할 커밋 전체를 검토합니다.
-
-## 처음 사용하기
-
-설치 후에는 로그인이나 Git 설정 없이 오프라인에서도 문서를 읽고 편집할 수 있습니다.
-
-1. 언어를 고르고 AI를 연결하거나 계정 없이 계속하세요. **안내받기**로 폴더를 정하거나 **홈 → 폴더 열기…**로 바로 시작합니다.
-2. **파일 → 새 문서…**에서 `Notes.md`를 만듭니다. 오늘 내린 결정을 한 줄 적고 **⌘S**로 저장하세요.
-3. AI와 대화하려면 오른쪽 **대화 목록**에서 AI 옆의 **＋**를 누르세요. 설정이 열리면 해당 AI를 연결합니다. 폴더의 내용과 설정을 확인한 뒤 신뢰 여부를 결정하세요. 첫 메시지로 아래 문구를 써 보세요.
-
-> Notes.md를 읽고 내가 내린 결정을 요약해 줘. 다음에 확인할 일도 한 가지 제안해 줘. 파일은 그대로 둬.
-
-AI는 각 서비스의 공식 명령줄 도구와 본인 계정을 사용합니다. 메시지, 첨부, 도구가 읽은 파일 내용은 해당 서비스에 전송될 수 있습니다. [저장 위치와 권한 알아보기](docs/PRIVACY.ko.md)
-
-[첫 실행](docs/GUIDE.ko.md#첫-실행) · [연구 환경](docs/GUIDE.ko.md#연구) · [Git과 GitHub](docs/GUIDE.ko.md#git과-github) · [문제 해결](docs/GUIDE.ko.md#문제-해결)
-
-## 개발 안내
+[도구 확인과 소스 ZIP 설치](docs/GUIDE.ko.md#설치) · [첫 실행](docs/GUIDE.ko.md#첫-실행) · [Git과 GitHub](docs/GUIDE.ko.md#git과-github) · [문제 해결](docs/GUIDE.ko.md#문제-해결)
 
 <details>
 <summary>테스트와 소스 구성</summary>
@@ -82,6 +72,6 @@ dist/arm64/mdview.app/Contents/MacOS/mdview --smoke-test
 
 ## 제작자와 라이선스
 
-**Chiho Yoon**(<chiho.physics@gmail.com>)이 **Codex**를 사용해 만들었습니다.
+**Chiho Yoon** (<chiho.physics@gmail.com>)이 **Codex**를 사용해 만들었습니다.
 
 [MIT 라이선스](LICENSE) · [서드파티 고지](THIRD_PARTY_NOTICES.md)

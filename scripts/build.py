@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a relocatable Mac app. Install for the current user only with --install."""
 import argparse
+import ctypes
 import hashlib
 import math
 import os
@@ -14,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import wave
+from xml.parsers.expat import ExpatError
 
 if __package__:
     from . import appcast, audit
@@ -235,24 +237,89 @@ def app_archive(tmp, app, archive):
     os.replace(staged, archive)
 
 
+def installed_mdview(target):
+    """Identify the actual bundle we are asking about, including on case-insensitive volumes."""
+    contents = target / "Contents"
+    info = contents / "Info.plist"
+    try:
+        if (target.is_symlink() or contents.is_symlink() or info.is_symlink()
+                or not info.is_file()):
+            return None
+        bundle, metadata = target.stat(), info.stat()
+        plist = plistlib.loads(info.read_bytes())
+        if not isinstance(plist, dict) or plist.get("CFBundleIdentifier") != BUNDLE_ID:
+            return None
+        return (bundle.st_dev, bundle.st_ino, bundle.st_ctime_ns,
+                metadata.st_ino, metadata.st_ctime_ns)
+    except (OSError, ValueError, plistlib.InvalidFileException, ExpatError):
+        return None
+
+
+def confirm_replacement(target):
+    language = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG", "")
+    if language.startswith("ko"):
+        prompt = (f"{target}에 mdview가 설치되어 있습니다. 실행 중이라면 먼저 종료하세요.\n"
+                  f"기존 앱을 방금 빌드한 mdview {VERSION} 버전으로 교체할까요? [y/N] ")
+    else:
+        prompt = (f"mdview is installed at {target}. Quit it first if it’s running.\n"
+                  f"Replace it with the new build of mdview {VERSION}? [y/N] ")
+    try:
+        return input(prompt).strip().casefold() in ("y", "yes", "예", "네")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+
+
+def swap_apps(staged, target):
+    # Both bundles are on the same volume. Darwin exchanges the directories atomically,
+    # so a failed swap leaves the original app in place. Only the staging area is cleaned up.
+    rename_swap = 0x00000002  # RENAME_SWAP in sys/stdio.h
+    rename = ctypes.CDLL(None, use_errno=True).renamex_np
+    rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    if rename(os.fsencode(staged), os.fsencode(target), rename_swap) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), target)
+
+
 def install_app(app):
-    """Keep dist intact and publish a complete, verified copy without replacing another app."""
+    """Stage a verified build. Only replace a confirmed installation of this app."""
     folder = Path.home() / "Applications"
     target = folder / app.name
     if folder.is_symlink():
         raise SystemExit(f"{folder} is a symbolic link. Choose a folder in Finder instead.")
     folder.mkdir(exist_ok=True)
     conflict = f"{target} already exists. Nothing was replaced. Your new build is at {app}."
+    previous = None
     if os.path.lexists(target):
-        raise SystemExit(conflict)
+        previous = installed_mdview(target)
+        if previous is None:
+            raise SystemExit(conflict)
+        if not sys.stdin or not sys.stdin.isatty():
+            raise SystemExit(f"{conflict} Run --install in Terminal to confirm replacement.")
+        try:
+            verify_copy(target)
+        except subprocess.CalledProcessError:
+            raise SystemExit(f"{conflict} The installed app could not be verified.") from None
+        if not confirm_replacement(target):
+            print(f"Kept {target}. Your new build is at {app}.")
+            return None
     with tempfile.TemporaryDirectory(prefix=".mdview-", dir=folder) as staging:
         copy = Path(staging) / app.name
         run("/usr/bin/ditto", app, copy)
         verify_copy(copy)
-        # The destination can appear during the copy. mv -n returns success even if it skips.
-        run("/bin/mv", "-n", copy, folder)
-        if copy.exists():
-            raise SystemExit(conflict)
+        if previous is not None:
+            if folder.is_symlink() or installed_mdview(target) != previous:
+                raise SystemExit(f"{target} changed during installation. Nothing was replaced.")
+            try:
+                swap_apps(copy, target)
+            except OSError as error:
+                raise SystemExit(f"Could not replace {target}: {error.strerror}. Your new build is at {app}.") from error
+        else:
+            # A new conflict during staging has never been approved.
+            run("/bin/mv", "-n", copy, folder)
+            if copy.exists():
+                raise SystemExit(conflict)
     return target
 
 
@@ -333,7 +400,7 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch",choices=ARCHIVES,default=platform.machine())
-    parser.add_argument("--install",action="store_true",help="Copy the app into ~/Applications without overwriting")
+    parser.add_argument("--install",action="store_true",help="Install in ~/Applications and ask before replacing mdview")
     parser.add_argument("--zip",action="store_true",help="Create a ZIP containing only mdview.app")
     parser.add_argument("--dmg",action="store_true")
     parser.add_argument("--preview-marks",action="store_true",help="Use local design assets in an ad hoc preview only")
@@ -375,7 +442,9 @@ def main():
                 info = plistlib.loads((target/"Contents/Info.plist").read_bytes())
                 print(appcast.write(tmp/"sparkle/bin",info,image,BUILD/"preview-update.key"))
         if args.install:
-            print(f"Installed {install_app(target)}")
+            installed = install_app(target)
+            if installed is not None:
+                print(f"Installed {installed}")
 
 
 if __name__ == "__main__":

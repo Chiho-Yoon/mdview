@@ -8,7 +8,7 @@ The first preview ships as source only. Before publishing the repository, review
 
 Use `mdview` for both the repository and the app. Set the GitHub About description to the following text.
 
-> mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
+> mdview is a local-first Markdown workspace for Mac that makes context engineering easier for researchers using Codex or Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
 Check that the GitHub clone URL matches the repository, and that the English and Korean READMEs link to both guides. After the first notarized release, add the verified installer link and checksum instructions in both languages.
 
@@ -39,7 +39,7 @@ The unit tests use temporary directories, mock model processes, loopback service
 
 ### Test installation and updates
 
-In a disposable account, run `python3 scripts/build.py --arch arm64 --install`. Open `~/Applications/mdview.app` and repeat the command. Verify that it leaves the installed app unchanged and keeps the new build in `dist/arm64/`. Check the same procedure from a source ZIP.
+In a disposable account, run `python3 scripts/build.py --arch arm64 --install`. Open and quit `~/Applications/mdview.app`. Repeat the command and press Return to keep the installed copy. Check that the build remains in `dist/arm64/`. Repeat with `y` and verify the replacement launches. Test that an unrelated app or symlink at the same path survives installation. Repeat from a source ZIP.
 
 The remaining packaging and update checks cover the future binary release. To test the disk image, run `python3 scripts/build.py --arch arm64 --dmg`. Keep locally generated archives private.
 

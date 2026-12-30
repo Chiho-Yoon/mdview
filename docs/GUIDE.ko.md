@@ -6,9 +6,11 @@
 
 ## 설치
 
-이번 시험판은 소스 코드만 배포합니다. **macOS 14 이상을 사용하는 Apple Silicon Mac**과 Swift 6, macOS SDK, Python 3.11 이상이 필요합니다. 저장소를 복제할 때는 Git이 필요합니다. 소스 ZIP으로도 시작할 수 있습니다.
+[README의 설치 명령](../README.ko.md#설치하기)으로 GitHub에서 소스를 받아 빌드와 설치를 한 번에 할 수 있습니다. **macOS 14 이상을 사용하는 Apple Silicon Mac**과 Git, Swift 6, macOS SDK, Python 3.11 이상이 필요합니다. 터미널에서 `git --version`, `xcrun swiftc --version`, `python3 --version`으로 도구 버전을 확인하세요.
 
-1. 소스 ZIP의 압축을 풀거나 저장소를 복제합니다. `README.md`와 `scripts/build.py`가 있는 폴더를 찾으세요.
+### 소스 폴더에서 설치하기
+
+1. 이미 소스를 받았다면 `README.md`와 `scripts/build.py`가 있는 폴더를 찾으세요. Git 없이 시작하려면 GitHub에서 **Code → Download ZIP**을 선택하고 압축을 풉니다.
 2. 터미널을 열고 `cd`를 입력한 뒤 한 칸 띄우세요. Finder에서 해당 폴더를 터미널로 드래그한 뒤 **Return**을 누릅니다.
 3. 아래 명령을 실행하세요. 처음 빌드할 때는 Python 런타임과 Sparkle을 내려받기 위해 인터넷 연결이 필요합니다.
 
@@ -18,11 +20,13 @@ python3 scripts/build.py --arch arm64 --install
 
 4. 터미널에 `Installed`가 표시되면 Finder에서 **⇧⌘G**를 누르고 `~/Applications`를 입력한 뒤 **mdview**를 여세요. 앱 안에 Python, Markdown 렌더러, KaTeX와 수식 글꼴이 들어 있습니다. 설치 후에는 로그인 없이 오프라인에서도 문서를 읽고 편집할 수 있습니다.
 
-도구 버전은 `python3 --version`과 `xcrun swiftc --version`으로 확인합니다. 설치 전에 써 보려면 `--install`을 빼고 빌드한 뒤 `dist/arm64/mdview.app`을 여세요. 복제부터 설치까지 한 번에 하는 명령은 [README](../README.ko.md#소스에서-빌드하기)에 있습니다.
+설치 전에 써 보려면 `--install`을 빼고 빌드한 뒤 `dist/arm64/mdview.app`을 여세요.
 
 ### 같은 이름의 앱이 이미 있다면
 
-`~/Applications`는 내 계정 전용이고 `/Applications`는 이 Mac에서 함께 쓰는 폴더입니다. Finder는 대소문자만 다른 이름을 같게 취급할 수 있습니다. 터미널에 `already exists`가 표시되면 기존 앱은 그대로 유지됩니다. 새 앱은 소스 폴더의 `dist/arm64/mdview.app`에 있습니다. 어떤 앱을 유지할지 확인한 뒤 [업데이트](#업데이트)하세요.
+설치 위치는 내 계정의 `~/Applications/mdview.app`입니다. 이 위치에서 기존 mdview를 확인하면 터미널에 `[y/N]`이 표시됩니다. 앱을 종료하고 `y`를 입력한 뒤 **Return**을 누르면 교체합니다. **Return**만 누르면 설치된 앱을 유지합니다. 새 빌드는 소스 폴더의 `dist/arm64/mdview.app`에 남습니다.
+
+같은 이름의 다른 앱, 심볼릭 링크, 검증에 실패한 앱은 교체하지 않습니다. 터미널에서 직접 확인할 수 없을 때도 기존 앱을 유지합니다. Mac의 공용 폴더 `/Applications`는 변경하지 않습니다.
 
 ## 첫 실행
 
@@ -157,9 +161,13 @@ root/
 
 ## 업데이트
 
-최신 소스를 받은 뒤 [빌드와 설치 명령](#설치)을 다시 실행하세요. 이전 앱이 설치되어 있으면 새 앱을 빌드한 뒤 교체하기 전에 멈춥니다.
+문서를 저장하고 진행 중인 AI 작업을 마친 뒤 **⌥⌘Q**로 mdview를 종료하세요. 처음 GitHub에서 복제한 `mdview` 폴더에서 다음 명령을 실행합니다.
 
-문서를 저장하고 실행 중인 AI 프로세스를 끝낸 뒤 **⌥⌘Q**로 이전 시험판을 종료하세요. 교체할 시험판만 백업 폴더로 옮기고 새로 빌드한 `dist/arm64/mdview.app`을 `~/Applications`에 드래그하세요. 설정과 대화는 [앱과 별도로 저장](PRIVACY.ko.md)됩니다.
+```sh
+git pull --ff-only && python3 scripts/build.py --arch arm64 --install
+```
+
+소스 ZIP을 사용했다면 최신 ZIP을 새 폴더에 풀고 [설치 명령](#소스-폴더에서-설치하기)을 다시 실행하세요. 빌드가 끝나면 `y`로 교체하거나 **Return**으로 기존 앱을 유지할 수 있습니다. 설정과 대화는 [앱과 별도로 저장](PRIVACY.ko.md)됩니다.
 
 로컬 빌드의 **업데이트 확인…**은 서명된 로컬 업데이트 폴더를 확인합니다. 소스 저장소의 변경 내용은 자동으로 가져오지 않습니다.
 

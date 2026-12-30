@@ -6,9 +6,11 @@
 
 ## Install
 
-The preview is distributed as source code. Use an **Apple silicon Mac with macOS 14 or later**, Swift 6, the macOS SDK and Python 3.11 or later. Git is needed if you clone the repository. You can also use the source ZIP.
+Use the [install command in the README](../README.md#install) to clone the GitHub repository, build mdview and install it in one go. You’ll need an **Apple silicon Mac running macOS 14 or later**, Git, Swift 6, the macOS SDK and Python 3.11 or later. Check your tools in Terminal with `git --version`, `xcrun swiftc --version` and `python3 --version`.
 
-1. Extract the source ZIP or clone the repository. Locate the folder that contains both `README.md` and `scripts/build.py`.
+### Install from a source folder
+
+1. If you already have the source, locate the folder that contains both `README.md` and `scripts/build.py`. To get the source without Git, choose **Code → Download ZIP** on GitHub and extract it.
 2. Open Terminal, type `cd` followed by a space, drag that folder from Finder into Terminal and press **Return**.
 3. Run the command below. The first build needs internet access to download the Python runtime and Sparkle.
 
@@ -18,11 +20,13 @@ python3 scripts/build.py --arch arm64 --install
 
 4. When Terminal prints `Installed`, press **⇧⌘G** in Finder, enter `~/Applications` and open **mdview**. The app includes Python, the Markdown renderer, KaTeX and its fonts. You can now read and edit documents offline without signing in.
 
-To check your tools, run `python3 --version` and `xcrun swiftc --version`. To build without installing, omit `--install` and open `dist/arm64/mdview.app`. See the [README](../README.md#build-from-source) for the command that combines cloning and installation.
+To try the app before installing it, omit `--install` and open `dist/arm64/mdview.app`.
 
 ### If the name is already taken
 
-`~/Applications` belongs to your account. `/Applications` is shared across the Mac. Finder may treat names differing only in case as identical. If Terminal reports `already exists`, the installer leaves the existing app untouched. Your new build is available at `dist/arm64/mdview.app` in the source folder. Check which copy you want to keep before [updating](#updates).
+The installer uses `~/Applications/mdview.app` in your account. If it verifies an existing copy of mdview there, Terminal shows `[y/N]`. Quit the app, then type `y` and press **Return** to replace it. Press **Return** alone to keep the installed copy. The new build stays at `dist/arm64/mdview.app` in the source folder.
+
+The installer leaves other apps, symbolic links and copies it can’t verify untouched. It also preserves the installed copy when you can’t confirm in an interactive terminal. The shared `/Applications` folder stays unchanged.
 
 ## First launch
 
@@ -157,9 +161,13 @@ Check the paths before allowing edits. Codex needs **Workspace write** to create
 
 ## Updates
 
-To update a source build, get the newer source and run the [build and install command](#install) again. If the old app is still installed, the command builds a new copy and stops before replacing it.
+Save your work, finish any active assistant tasks and quit mdview with **⌥⌘Q**. In the `mdview` folder you originally cloned from GitHub, run the following command.
 
-Save your work, end active assistant processes and quit the old preview with **⌥⌘Q**. Move only that preview to a backup folder, then drag the new `dist/arm64/mdview.app` into `~/Applications`. Your settings and chats are stored [separately from the app](PRIVACY.md).
+```sh
+git pull --ff-only && python3 scripts/build.py --arch arm64 --install
+```
+
+If you used a source ZIP, extract a fresh ZIP into a new folder and repeat the [install command](#install-from-a-source-folder). After the build, type `y` to replace mdview or press **Return** to keep the old copy. Settings and chats are stored [separately from the app](PRIVACY.md).
 
 **Check for Updates…** in a local build looks for a signed local update folder. It does not fetch changes from the source repository.
 

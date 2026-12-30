@@ -1,66 +1,56 @@
-<img src="macos/Resources/mdview.png" width="94" alt="mdview app icon" align="right">
+<img src="macos/Resources/mdview.png" width="92" alt="mdview app icon" align="right">
 
 # mdview
 
-**A Markdown workspace for macOS.** Read your files, edit a document and talk to Codex or Claude Code in the same window.
+mdview is **a Markdown workspace for Mac that makes context engineering easier for researchers**. Read and edit your notes while chatting with Codex or Claude Code in the same window. Keep your goals, the reasons behind your decisions and your next steps in Markdown so you can resume your research in a new chat without explaining it all again.
 
-[한국어](README.ko.md) · [Build and install](#build-from-source) · [User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md)
+[한국어](README.ko.md) · [Install](#install) · [User guide](docs/GUIDE.md) · [Privacy and storage](docs/PRIVACY.md)
 
-## Build from source
+![mdview with Overview.md selected in the file list, field notes in the center and a conversation about comparing sampling sites on the right](docs/images/workspace.png)
 
-**Apple silicon · macOS 14 or later · English and Korean**
+*The mdview workspace with sample data and a simulated conversation.*
 
-This preview is distributed as source code. You’ll need Swift 6, the macOS SDK and Python 3.11 or later. The first build downloads and verifies the Python runtime and Sparkle.
+| Pane | What you can do |
+| --- | --- |
+| **Left · Files** | Browse your working folder and select a file. Here, `Overview.md` contains the field notes. |
+| **Center · Document** | Read and edit Markdown with tables and math. View PDFs, images, HTML and source code in the same pane. |
+| **Right · Chat** | Tell Codex or Claude Code which file to examine. Here, the assistant flags a question about the River samples before comparing the three sites. |
 
-Open Terminal in the folder containing this README and run **one command to build and install mdview**.
+## Context engineering in mdview
+
+If you started a new chat tomorrow and asked “Where did we leave off?”, what would the assistant need to read? **Context engineering** means organizing the evidence, working rules and decisions an assistant needs to pick up a task.
+
+In the screenshot, the table lists 16 samples for River, but the site is marked *Planning*. Is 16 the number collected or the number planned? The detail worth carrying into the next chat is **why the comparison is on hold**.
+
+1. **Check the evidence.** Compare the reply with the table in `Overview.md`. The notes don’t establish whether the team collected the River samples.
+2. **Record the decision.** In `STATUS.md`, write “We paused the comparison because the River count may be a target. Check the field log for collection dates before including those samples.”
+3. **Resume in a new chat.** Click **＋** beside either assistant in Chat List and try this prompt.
+
+> Read Overview.md and STATUS.md first. Summarize why we paused the comparison and tell me what to check in the field log. Leave the files unchanged.
+
+One note in an ordinary folder is enough to get started. If you repeat this workflow across projects, try the [standard research template](docs/GUIDE.md#research). Each project has a `PROJECT.md` for its goals and a `STATUS.md` for progress. Codex and Claude Code share instructions in `docs/SHARED.md`. You can also design a structure around your own research habits in a **Plan interview**.
+
+## Install
+
+**Apple silicon Mac · macOS 14 or later · English and Korean**
+
+This version ships as source code. You’ll need Git, Swift 6, the macOS SDK and Python 3.11 or later. The first build downloads and verifies the Python runtime and Sparkle.
+
+**1. Paste this command into Terminal.** It clones the GitHub repository into a new `mdview` folder, builds the app and installs it at `~/Applications/mdview.app`.
 
 ```sh
+git clone https://github.com/Chiho-Yoon/mdview.git &&
+cd mdview &&
 python3 scripts/build.py --arch arm64 --install
 ```
 
-The script checks the source, builds the app and installs a verified copy at `~/Applications/mdview.app`. When Terminal prints `Installed`, press **⇧⌘G** in Finder, enter `~/Applications` and open **mdview**.
+**2. Open the app.** When Terminal prints `Installed`, press **⇧⌘G** in Finder, enter `~/Applications` and double-click **mdview**.
 
-If you see `already exists`, your current app is untouched. The new build is in `dist/arm64/`. [How to update](docs/GUIDE.md#updates)
+**3. Choose a folder.** Pick a language, then choose **Guide Me** or **Welcome → Open Folder**. Reading and editing work without an AI account. When you use an assistant, messages, attachments and content its tools read may go to that provider.
 
-<details>
-<summary>Starting from GitHub?</summary>
+When [reinstalling or updating](docs/GUIDE.md#updates), the installer asks before replacing an existing copy of mdview. Quit the app and type `y` to replace it, or press **Return** to keep it.
 
-Once the repository is available on GitHub, choose **Code → Download ZIP**, extract the source and run the command above in the extracted folder. If you have Git, you can also clone, build and install in one step from a directory that doesn’t already contain `mdview`.
-
-```sh
-git clone https://github.com/Chiho-Yoon/mdview.git && cd mdview && python3 scripts/build.py --arch arm64 --install
-```
-
-</details>
-
-![Files, field notes with a table and a formula, and a chat about what to check before comparing sampling sites](docs/images/workspace.png)
-
-*An example workspace with sample notes and a simulated reply.*
-
-## Pick up where you left off
-
-A workspace starts with a folder on your Mac. Keep your notes in ordinary Markdown files. At the end of a session, save the decision you made, why you made it and what comes next. When you start a new conversation, point the assistant to that note.
-
-- **Read and edit offline.** Open Markdown with math, PDFs, images, HTML and source files. Search a document and a conversation independently with **⌘F**.
-- **Keep work separate.** Open different folders in their own windows. Each workspace has its own chats, drafts and attachments.
-- **Build a research routine.** Start empty, preview the [standard research template](docs/GUIDE.md#choose-a-structure) or design your own in a guided Plan interview. Start individual projects from chat.
-- **Keep a history.** Review diffs and commit selected files locally. Check the destination and every outgoing commit before pushing to GitHub.
-
-## Try it
-
-Once installed, mdview lets you read and edit documents offline without signing in or setting up Git.
-
-1. Choose a language. Connect an assistant or continue without one. Choose **Guide Me** to set up a folder, or go to **Welcome → Open Folder…**.
-2. Choose **File → New Document…**, name it `Notes.md`, write one decision you made today and press **⌘S**.
-3. To try chat, click **＋** next to an assistant in **Chat List**. Connect it if prompted. Only trust a folder after checking its contents and configuration. Try this message.
-
-> Read Notes.md. Summarize the decision I made and suggest one thing I should check next. Leave the files unchanged.
-
-AI uses your own provider account through its official command-line tool. Messages, attachments and files the tool reads may go to that provider. [Learn how storage and permissions work](docs/PRIVACY.md).
-
-[First launch](docs/GUIDE.md#first-launch) · [Research workflows](docs/GUIDE.md#research) · [Git and GitHub](docs/GUIDE.md#git-and-github) · [Troubleshooting](docs/GUIDE.md#troubleshooting)
-
-## Development
+[Check build tools or install from a source ZIP](docs/GUIDE.md#install) · [First launch](docs/GUIDE.md#first-launch) · [Git and GitHub](docs/GUIDE.md#git-and-github) · [Troubleshooting](docs/GUIDE.md#troubleshooting)
 
 <details>
 <summary>Testing and source layout</summary>
