@@ -2,7 +2,7 @@
 
 [English](RELEASE.md)
 
-임시 서명 빌드는 로컬 테스트용입니다. 다음 점검을 마칠 때까지 저장소를 비공개로 두고 릴리스를 게시하지 마세요.
+첫 시험판은 소스 코드만 배포합니다. 저장소를 공개하기 전에 소스와 이력을 검토하고 자동 검사를 실행한 뒤 새로 복제한 저장소에서 README의 명령을 검증하세요. 앱 번들, 실행 파일 ZIP, 디스크 이미지와 업데이트 목록은 이번 배포에서 제외합니다. 서명과 공증은 추후 설치본 배포 단계에서 진행합니다.
 
 ## GitHub 저장소
 
@@ -10,7 +10,7 @@
 
 > mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
-영문 README에서 한국어판과 두 언어의 사용 설명서로 연결되는 링크를 GitHub 화면에서 확인하세요. 첫 공증 릴리스를 게시한 뒤 양쪽 README와 사용 설명서의 미공증 시험판 안내를 검증한 설치본 링크와 체크섬 확인 방법으로 바꾸세요.
+복제 명령의 GitHub 주소가 실제 저장소와 일치하는지, 한영 README와 사용 설명서의 링크가 정상인지 확인하세요. 첫 공증 릴리스를 게시한 뒤 두 언어로 검증한 설치본 링크와 체크섬 확인 방법을 추가하세요.
 
 ## 소스 검토
 
@@ -29,7 +29,7 @@ Swift 6과 최신 SDK, Git, Python 3.11 이상, Node가 있는 Mac에서 실행�
 
 ```sh
 python3 -B -m unittest discover -s tests -v
-python3 scripts/build.py --arch arm64 --dmg
+python3 scripts/build.py --arch arm64
 "dist/arm64/mdview.app/Contents/MacOS/mdview" --smoke-test
 ```
 
@@ -39,7 +39,9 @@ python3 scripts/build.py --arch arm64 --dmg
 
 ### 설치와 업데이트 시험
 
-앱 하나만 담은 로컬 ZIP은 `python3 scripts/build.py --arch arm64 --zip`으로 만듭니다. 빌드 과정에서 ZIP을 다시 풀어 앱을 검증한 뒤 압축 파일을 저장합니다. `mdview.app`만 들어 있는지, 압축 해제 후 앱이 열리고 프레임워크 링크가 유지되는지 확인하세요. 별도의 시험 계정에서 README 명령과 `--install`을 시험하세요. 같은 위치에 다른 앱을 둔 상태로 한 번 더 실행해 기존 앱이 보존되는지 확인합니다. 이 시험판 ZIP은 공증된 DMG 및 서명된 Sparkle 업데이트와 별도로 관리합니다.
+시험용 계정에서 `python3 scripts/build.py --arch arm64 --install`을 실행하세요. `~/Applications/mdview.app`을 열어 본 뒤 같은 명령을 다시 실행합니다. 설치된 앱이 그대로 유지되고 새 빌드는 `dist/arm64/`에 남는지 확인하세요. 소스 ZIP을 풀어서 같은 절차를 시험하세요.
+
+이후 패키징과 업데이트 검사는 향후 설치본 배포를 위한 절차입니다. 디스크 이미지를 시험하려면 `python3 scripts/build.py --arch arm64 --dmg`를 실행하세요. 로컬 시험용 압축 파일은 공개하지 마세요.
 
 빌드는 고정된 [Sparkle 바이너리](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)와 `scripts/build.py`에 지정한 패키징용 wheel을 내려받습니다. 사용 전에 해시를 확인하며 arm64 프레임워크와 서명된 보조 프로그램만 앱에 포함합니다. 디스크 이미지는 한영 안내, Retina 배경, 화살표와 응용 프로그램 바로가기가 있는 아이콘 보기로 열립니다. Finder의 밝은 화면과 어두운 화면에서 링크 대상과 배치를 확인하세요.
 
@@ -74,7 +76,7 @@ python3 scripts/build.py --arch arm64 --dmg
 python3 scripts/release.py OWNER/REPOSITORY --submit-to-apple
 ```
 
-서명된 이미지의 설치를 다시 확인하고 SHA-256 목록을 검증하세요. 승인된 뒤에만 검토한 소스를 MIT 라이선스로 공개합니다. 해당 커밋에 버전 태그를 만들고 체크아웃 밖에서 공개 릴리스 노트를 준비하고 검토합니다. 다음 명령은 태그와 로컬 공증 기록을 확인한 뒤 이미지, 서명된 `appcast.xml`과 체크섬 목록을 GitHub 초안에 업로드합니다. 공증 기록은 두 파일을 모두 확인합니다.
+서명된 이미지의 설치를 다시 확인하고 SHA-256 목록을 검증하세요. 해당 커밋에 버전 태그를 만들고 체크아웃 밖에서 공개 릴리스 노트를 준비하고 검토합니다. 다음 명령은 태그와 로컬 공증 기록을 확인한 뒤 이미지, 서명된 `appcast.xml`과 체크섬 목록을 GitHub 초안에 업로드합니다. 공증 기록은 두 파일을 모두 확인합니다.
 
 ```sh
 python3 scripts/release.py OWNER/REPOSITORY --github-draft --notes /path/to/release-notes.md

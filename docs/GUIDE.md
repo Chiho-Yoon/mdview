@@ -6,23 +6,23 @@
 
 ## Install
 
-You need an **Apple silicon Mac running macOS 14 or later**. The app includes Python, Markdown rendering, KaTeX and its fonts. Once installed, you can read and edit documents offline without an account.
+The preview is distributed as source code. Use an **Apple silicon Mac with macOS 14 or later**, Swift 6, the macOS SDK and Python 3.11 or later. Git is needed if you clone the repository. You can also use the source ZIP.
 
-### If you have the app ZIP
+1. Extract the source ZIP or clone the repository. Locate the folder that contains both `README.md` and `scripts/build.py`.
+2. Open Terminal, type `cd` followed by a space, drag that folder from Finder into Terminal and press **Return**.
+3. Run the command below. The first build needs internet access to download the Python runtime and Sparkle.
 
-1. Open **Downloads** in Finder. Double-click the Apple silicon app ZIP if you don’t already see `mdview.app`. Finder may hide the `.app` extension. If you see a folder with a README and scripts, you have the [source ZIP](#if-you-have-the-source-code).
-2. Press **⇧⌘H** to go to your home folder. Open **Applications** there, or create it with **⇧⌘N** in Finder if it’s missing. Drag `mdview.app` from Downloads into this folder. You can also use the [Terminal command](../README.md#install-the-app) to check and move the app.
-3. Open **mdview** from `~/Applications`. The preview has an ad hoc signature. The check confirms the expected app identifier and signature integrity. It cannot establish who published the app. Apple has not notarized this build, so [macOS may block it](https://support.apple.com/en-us/102445). If that happens, use trusted source code to build locally or wait for a notarized release.
+```sh
+python3 scripts/build.py --arch arm64 --install
+```
 
-### If you have the source code
+4. When Terminal prints `Installed`, press **⇧⌘G** in Finder, enter `~/Applications` and open **mdview**. The app includes Python, the Markdown renderer, KaTeX and its fonts. You can now read and edit documents offline without signing in.
 
-Follow [Build from source](../README.md#build-from-source). The `--install` option installs the app for your account. To try it without installing, omit that option and open `dist/arm64/mdview.app` directly.
+To check your tools, run `python3 --version` and `xcrun swiftc --version`. To build without installing, omit `--install` and open `dist/arm64/mdview.app`. See the [README](../README.md#build-from-source) for the command that combines cloning and installation.
 
 ### If the name is already taken
 
-`~/Applications` belongs to your account. `/Applications` is shared across the Mac. Finder may treat names differing only in case as identical. Cancel any unexpected replacement prompt. If the Terminal command reports `not overwritten`, the new copy stays in Downloads. Review both apps before moving either one.
-
-To replace an earlier preview, save your work, end active assistant processes and quit it with **⌥⌘Q**. Move only that earlier preview to a backup folder, then install the new copy. Versions before 0.8.0 need this manual installation once. The workspace app keeps its previous settings and chat storage.
+`~/Applications` belongs to your account. `/Applications` is shared across the Mac. Finder may treat names differing only in case as identical. If Terminal reports `already exists`, the installer leaves the existing app untouched. Your new build is available at `dist/arm64/mdview.app` in the source folder. Check which copy you want to keep before [updating](#updates).
 
 ## First launch
 
@@ -157,9 +157,11 @@ Check the paths before allowing edits. Codex needs **Workspace write** to create
 
 ## Updates
 
-Use **mdview → Check for Updates…** or **Settings → About**. The release channel checks GitHub Releases through Sparkle. Automatic checks are off by default. Save your work and finish active chats before confirming installation and relaunch.
+To update a source build, get the newer source and run the [build and install command](#install) again. If the old app is still installed, the command builds a new copy and stops before replacing it.
 
-A local preview checks a signed folder instead. Select the folder containing `appcast.xml` and its matching DMG, typically `dist/arm64/`. The preview remembers the location. Change it in **Settings → About → Choose Update Folder…**. A build with a different update key requires manual installation.
+Save your work, end active assistant processes and quit the old preview with **⌥⌘Q**. Move only that preview to a backup folder, then drag the new `dist/arm64/mdview.app` into `~/Applications`. Your settings and chats are stored [separately from the app](PRIVACY.md).
+
+**Check for Updates…** in a local build looks for a signed local update folder. It does not fetch changes from the source repository.
 
 ## Troubleshooting
 

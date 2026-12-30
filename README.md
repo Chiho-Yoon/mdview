@@ -4,7 +4,34 @@
 
 **A Markdown workspace for macOS.** Read your files, edit a document and talk to Codex or Claude Code in the same window.
 
-[한국어](README.ko.md) · [Install the app](#install-the-app) · [Build from source](#build-from-source) · [User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md)
+[한국어](README.ko.md) · [Build and install](#build-from-source) · [User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md)
+
+## Build from source
+
+**Apple silicon · macOS 14 or later · English and Korean**
+
+This preview is distributed as source code. You’ll need Swift 6, the macOS SDK and Python 3.11 or later. The first build downloads and verifies the Python runtime and Sparkle.
+
+Open Terminal in the folder containing this README and run **one command to build and install mdview**.
+
+```sh
+python3 scripts/build.py --arch arm64 --install
+```
+
+The script checks the source, builds the app and installs a verified copy at `~/Applications/mdview.app`. When Terminal prints `Installed`, press **⇧⌘G** in Finder, enter `~/Applications` and open **mdview**.
+
+If you see `already exists`, your current app is untouched. The new build is in `dist/arm64/`. [How to update](docs/GUIDE.md#updates)
+
+<details>
+<summary>Starting from GitHub?</summary>
+
+Once the repository is available on GitHub, choose **Code → Download ZIP**, extract the source and run the command above in the extracted folder. If you have Git, you can also clone, build and install in one step from a directory that doesn’t already contain `mdview`.
+
+```sh
+git clone https://github.com/Chiho-Yoon/mdview.git && cd mdview && python3 scripts/build.py --arch arm64 --install
+```
+
+</details>
 
 ![Files, field notes with a table and a formula, and a chat about what to check before comparing sampling sites](docs/images/workspace.png)
 
@@ -19,36 +46,9 @@ A workspace starts with a folder on your Mac. Keep your notes in ordinary Markdo
 - **Build a research routine.** Start empty, preview the [standard research template](docs/GUIDE.md#choose-a-structure) or design your own in a guided Plan interview. Start individual projects from chat.
 - **Keep a history.** Review diffs and commit selected files locally. Check the destination and every outgoing commit before pushing to GitHub.
 
-## Install the app
-
-**Preview · Apple silicon · macOS 14 or later · English and Korean**
-
-If you have the **app ZIP** (`mdview-0.8.0-arm64.zip`), double-click it in Downloads. It contains just `mdview.app`, including Python and the document renderer. No developer tools are needed. GitHub’s **Code → Download ZIP** contains the [source code](#build-from-source) instead.
-
-> This preview has an ad hoc signature and has not been notarized by Apple. macOS may [block a downloaded copy](https://support.apple.com/en-us/102445) even after you move it. Only use a build you trust.
-
-You can [drag the app in Finder](docs/GUIDE.md#install) or use Terminal. For Terminal, check that `~/Downloads/mdview.app` is the copy you just extracted. Paste this block to verify the app identifier and signature and move the app to your own Applications folder.
-
-```sh
-(
-  set -e
-  app="$HOME/Downloads/mdview.app"
-  dest="$HOME/Applications"
-  if [ ! -d "$app" ] || [ -L "$app" ] || [ -L "$dest" ]; then
-    echo "Check $app and $dest in Finder."
-    exit 1
-  fi
-  /usr/bin/codesign --verify --deep --strict -R='identifier "org.mdview.workspace"' "$app"
-  mkdir -p "$dest"
-  /bin/mv -nv "$app" "$dest/"
-)
-```
-
-If you see `not overwritten`, an [existing app](docs/GUIDE.md#if-the-name-is-already-taken) was left in place. After a successful move, press **⇧⌘G** in Finder, enter `~/Applications` and open **mdview**.
-
 ## Try it
 
-You can read and edit documents offline without signing in or installing Git.
+Once installed, mdview lets you read and edit documents offline without signing in or setting up Git.
 
 1. Choose a language. Connect an assistant or continue without one. Choose **Guide Me** to set up a folder, or go to **Welcome → Open Folder…**.
 2. Choose **File → New Document…**, name it `Notes.md`, write one decision you made today and press **⌘S**.
@@ -60,15 +60,7 @@ AI uses your own provider account through its official command-line tool. Messag
 
 [First launch](docs/GUIDE.md#first-launch) · [Research workflows](docs/GUIDE.md#research) · [Git and GitHub](docs/GUIDE.md#git-and-github) · [Troubleshooting](docs/GUIDE.md#troubleshooting)
 
-## Build from source
-
-You need Swift 6, the macOS SDK, Python 3.11 or later and Git. In Terminal, open the folder containing this README and run the command below. The first build downloads a pinned Python runtime and Sparkle.
-
-```sh
-python3 scripts/build.py --arch arm64 --install
-```
-
-This checks the source, builds `dist/arm64/mdview.app` and installs a verified copy in `~/Applications`. If that name is taken, your new build stays in `dist/arm64/`. Omit `--install` to build only. Use `--zip` to package the app by itself or `--dmg` to test the disk image and updates.
+## Development
 
 <details>
 <summary>Testing and source layout</summary>

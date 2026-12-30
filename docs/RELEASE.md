@@ -2,7 +2,7 @@
 
 [한국어](RELEASE.ko.md)
 
-An ad hoc build is useful for local testing. Keep the repository private and the release unpublished until the checks below are complete.
+The first preview ships as source only. Before publishing the repository, review its contents and history, run the tests and verify the README command from a fresh checkout. Keep app bundles, binary ZIPs, disk images and update feeds out of this release. Signing and notarization apply to the later binary release.
 
 ## GitHub repository
 
@@ -10,7 +10,7 @@ Use `mdview` for both the repository and the app. Set the GitHub About descripti
 
 > mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
 
-The default README links to the Korean version and the two user guides. Verify these links in GitHub's rendered view. Keep the preview warning until the first notarized release is available. Then update both READMEs and guides with the tested installer link and checksum instructions.
+Check that the GitHub clone URL matches the repository, and that the English and Korean READMEs link to both guides. After the first notarized release, add the verified installer link and checksum instructions in both languages.
 
 ## Verify the source
 
@@ -29,7 +29,7 @@ Run on a Mac with Swift 6 and a current SDK, Git, Python 3.11 or newer, Node and
 
 ```sh
 python3 -B -m unittest discover -s tests -v
-python3 scripts/build.py --arch arm64 --dmg
+python3 scripts/build.py --arch arm64
 "dist/arm64/mdview.app/Contents/MacOS/mdview" --smoke-test
 ```
 
@@ -39,7 +39,9 @@ The unit tests use temporary directories, mock model processes, loopback service
 
 ### Test installation and updates
 
-For a local app-only ZIP, run `python3 scripts/build.py --arch arm64 --zip`. The build unpacks the ZIP and verifies the app before saving the archive. Check that it contains only `mdview.app`, opens after extraction, and retains the framework links. Test the README command and `--install` in a disposable user account, including a second run with another app at the destination. The original must stay intact. This preview ZIP is separate from the notarized DMG and the signed Sparkle update feed.
+In a disposable account, run `python3 scripts/build.py --arch arm64 --install`. Open `~/Applications/mdview.app` and repeat the command. Verify that it leaves the installed app unchanged and keeps the new build in `dist/arm64/`. Check the same procedure from a source ZIP.
+
+The remaining packaging and update checks cover the future binary release. To test the disk image, run `python3 scripts/build.py --arch arm64 --dmg`. Keep locally generated archives private.
 
 The build fetches a pinned [Sparkle binary](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) and the packaging wheels listed in `scripts/build.py`. It checks the digests before use and embeds only the arm64 framework and its signed helpers. The disk image opens in icon view with bilingual instructions, a Retina background, an arrow and an Applications link. Check the link target and the layout in light and dark Finder windows.
 
@@ -74,7 +76,7 @@ The following command builds and signs the nested code and app with Hardened Run
 python3 scripts/release.py OWNER/REPOSITORY --submit-to-apple
 ```
 
-Recheck installation of the signed image and verify the SHA-256 manifest. Make the reviewed source available under the MIT license only after approval. Create the matching version tag on the intended commit and prepare public release notes in a reviewed file outside this checkout. The next command verifies that tag and the local notarization receipt and uploads the image, signed `appcast.xml` and checksum manifest as a GitHub draft. The receipt covers both assets.
+Recheck installation of the signed image and verify the SHA-256 manifest. Create the matching version tag on the intended commit and prepare public release notes in a reviewed file outside this checkout. The next command verifies that tag and the local notarization receipt and uploads the image, signed `appcast.xml` and checksum manifest as a GitHub draft. The receipt covers both assets.
 
 ```sh
 python3 scripts/release.py OWNER/REPOSITORY --github-draft --notes /path/to/release-notes.md
