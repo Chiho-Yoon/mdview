@@ -155,9 +155,7 @@ struct SettingsView: View {
                         }.padding(.vertical,6)
                         Button(L("View License")) { NSWorkspace.shared.open(Backend.resources.appendingPathComponent("LICENSE")) }
                         Button(L("Third-Party Notices")) { NSWorkspace.shared.open(Backend.resources.appendingPathComponent("THIRD_PARTY_NOTICES.md")) }
-                        if let page = Bundle.main.object(forInfoDictionaryKey:"ReleaseURL") as? String, let url=URL(string:page),url.scheme=="https" {
-                            Link(L("Check Releases"),destination:url)
-                        } else { Text(L("Local build · Updates are installed manually.")) }
+                        UpdateControls()
                     }
                 }.formStyle(.grouped).id(selection)
             }

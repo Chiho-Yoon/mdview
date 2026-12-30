@@ -16,7 +16,8 @@
     return n;
   }
   function atBottom(){ return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 200; }
-  function toEnd(){ window.scrollTo(0, document.documentElement.scrollHeight); }
+  function finding(){ return !!document.querySelector("#mdv-find:not([hidden])"); }
+  function toEnd(){ if (!finding()) window.scrollTo(0, document.documentElement.scrollHeight); }
   function add(node, queued){
     var stick = atBottom();
     // Leave pending messages below the active reply until the server accepts them.
@@ -540,7 +541,7 @@
         dropWaiting(ev.ids || []);
         if (!replaying && (ev.texts || []).length) {
           input.value = ev.texts.join("\n") + (input.value ? "\n" + input.value : "");
-          input.focus();
+          if (!finding()) input.focus();
           status(ui("Queued messages are back in the input."));
         }
         break;
@@ -1114,7 +1115,7 @@
           input.disabled = modelEl.disabled = false;
           addUser({t:text});
           displayedPrompt = text;
-          input.focus();
+          if (!finding()) input.focus();
         }
         if (j.old_runner) status(ui("This chat's process is an older version. The model, permission mode, and queueing apply from its next start."));
         else if (cfg.codex && j.queued) {
@@ -1318,7 +1319,7 @@
       input.disabled = true;
     }
     if (j.live) follow(j.offset);
-    if (!input.disabled) input.focus();
+    if (!input.disabled && !finding()) input.focus();
   })
   .catch(function(){ titleEl.textContent = ui("Could not load this chat."); });
 })();

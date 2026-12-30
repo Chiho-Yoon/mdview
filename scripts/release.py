@@ -5,7 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
+import plistlib
+import tempfile
 import subprocess
 import sys
 
@@ -39,7 +40,7 @@ def check_dmg(image):
 
 
 def notarize(arch, profile, repository):
-    env = dict(os.environ, RELEASE_URL="https://github.com/" + repository + "/releases")
+    env = dict(os.environ, RELEASE_URL=build.appcast.release_url(repository))
     run(sys.executable, "scripts/build.py", "--arch",arch,"--dmg",env=env)
     app = artifact(arch).parent / (build.NAME + ".app")
     run("codesign","--verify","--deep","--strict","--verbose=2",app)
@@ -70,7 +71,9 @@ def main():
                        help="Upload the verified image to a draft release for the existing version tag")
     parser.add_argument("--notes",type=Path,help="Reviewed Markdown release notes for the draft")
     args = parser.parse_args()
-    if not re.fullmatch(r"[\w-]+/[\w.-]+",args.repository,re.ASCII):
+    try:
+        channel = build.appcast.release_url(args.repository)
+    except ValueError:
         parser.error("Use owner/name.")
     audit.audit()
     if output("git","status","--porcelain"):
@@ -79,6 +82,7 @@ def main():
     manifest = ROOT / "dist" / "SHA256SUMS"
     receipt = ROOT / "dist" / "notarized.json"
     images = [artifact(arch) for arch in RELEASE_ARCHES]
+    files = [*images, images[0].parent / "appcast.xml"]
     if args.submit_to_apple:
         if not os.environ.get("SIGN_IDENTITY","").startswith("Developer ID Application: "):
             raise SystemExit("Set SIGN_IDENTITY to the full Developer ID Application identity.")
@@ -87,16 +91,23 @@ def main():
             raise SystemExit("Set NOTARY_PROFILE to a stored notarytool keychain profile.")
         for arch in RELEASE_ARCHES:
             notarize(arch,profile,args.repository)
-        text = checksums(images)
+        # Stapling changes the bytes of the DMG. Sign the final image and then the feed.
+        app = images[0].parent / (build.NAME + ".app")
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if info.get("ReleaseURL") != channel:
+            raise SystemExit("Unexpected release channel.")
+        with tempfile.TemporaryDirectory(dir=build.BUILD) as tmp:
+            build.appcast.write(build.sparkle(tmp) / "bin", info, images[0])
+        text = checksums(files)
         manifest.write_text(text)
         receipt.write_text(json.dumps(dict(commit=head,repository=args.repository,checksums=text)))
         print("The signed image is notarized. Verify installation on clean Macs before drafting a release.")
         return
     if not args.notes or not args.notes.is_file():
         parser.error("Provide reviewed release notes with --notes.")
-    if not receipt.exists() or not manifest.exists():
+    if not receipt.exists() or not manifest.exists() or not all(p.is_file() for p in files):
         raise SystemExit("Notarize the release first.")
-    expected = dict(commit=head,repository=args.repository,checksums=checksums(images))
+    expected = dict(commit=head,repository=args.repository,checksums=checksums(files))
     if json.loads(receipt.read_text()) != expected or manifest.read_text() != expected["checksums"]:
         raise SystemExit("The binaries, commit or target repository changed after notarization.")
     for image in images:
@@ -105,7 +116,7 @@ def main():
     if tagged != head:
         raise SystemExit(f"The remote {TAG} tag must point at the reviewed commit.")
     run("gh","release","create",TAG,"--repo",args.repository,"--verify-tag","--draft",
-        "--title","MDView " + build.VERSION,"--notes-file",args.notes.resolve(),*images,manifest)
+        "--title","MDView " + build.VERSION,"--notes-file",args.notes.resolve(),*files,manifest)
 
 
 if __name__ == "__main__":

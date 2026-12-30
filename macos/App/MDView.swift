@@ -3,6 +3,12 @@ import SwiftUI
 import UserNotifications
 import WebKit
 
+extension ViewerWebView {
+    @objc func findInPane(_ sender:Any?) {
+        evaluateJavaScript("window.mdviewFind?.()")
+    }
+}
+
 @MainActor
 final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     let model = Model.shared
@@ -40,6 +46,9 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         model.run {
             try await self.model.refresh()
             self.changeLanguage()
+            if !self.testing {
+                do { try Updates.shared.start() } catch { self.model.report(error) }
+            }
             if self.testing {
                 try await self.smoke()
                 NSApp.terminate(nil)
@@ -457,6 +466,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
         quitting = true
+        Updates.shared.stopPreview()
         servers.values.forEach { $0.stop() }
     }
 
@@ -469,6 +479,8 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         model.report(Failure(message))
         if windows.isEmpty { welcome(nil) }
     }
+    @objc func checkMDViewUpdates(_ sender: Any?) { Updates.shared.check() }
+
     private func makeMenu() {
         let bar = NSMenu()
         func menu(_ title: String, _ items: [(String, String, String)]) {
@@ -482,14 +494,14 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
                 }
             }
         }
-        menu("MDView", [("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide MDView", "hide:", "h"), ("Quit MDView", "terminate:", "q")])
+        menu("MDView", [("Check for Updates…", "checkMDViewUpdates:", ""), ("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide MDView", "hide:", "h"), ("Quit MDView", "terminate:", "q")])
         menu("File", [("Welcome", "welcome:", "n"), ("Open Folder…", "openFolder:", "o"),
                       ("New Document…", "newDocument:", ""), ("New Workspace Wizard…","startWizard:",""),
                       ("New Workspace…", "newWorkspace:", ""), ("Clone Repository…", "cloneFolder:", ""),
                       ("Source Control…", "sourceControl:", ""), ("Research Setup…", "researchSetup:", ""), ("Review Research Structure in Chat…", "reviewCurrent:", ""), ("New Window", "newViewer:", "n"), ("Close", "performClose:", "w")])
         menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
                       ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
-                      ("Select All", "selectAll:", "a")])
+                      ("Select All", "selectAll:", "a"), ("Find…", "findInPane:", "f")])
         menu("Window", [("Minimize", "performMiniaturize:", "m"), ("Zoom", "performZoom:", "")])
         NSApp.mainMenu = bar
         NSApp.windowsMenu = bar.items.last?.submenu

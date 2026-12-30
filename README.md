@@ -10,6 +10,14 @@ Read and edit documents beside an AI conversation in a folder you choose. MDView
 
 This build targets Apple silicon (arm64) on macOS 14 or later. Open a verified disk image and drag **MDView Public** to Applications. Development builds use a local ad hoc signature. They are for local testing, and macOS may block downloaded copies. Distribute only a Developer ID signed, notarized release.
 
+Once the copy finishes, eject the disk image and open **MDView Public** from Applications. For versions before 0.7.0, quit the old public app with ⌘⌥Q and install the new copy this way once.
+
+### Check for updates
+
+Choose **MDView → Check for Updates…** or **Settings → About → Check for Updates…**. Save your work and finish active chats before choosing **Install and Relaunch**. The release build checks GitHub Releases through [Sparkle](https://sparkle-project.org/documentation/). You can turn on **Automatically check for updates** in About. Automatic checks are off by default. Installation requires your confirmation.
+
+Local previews check a signed update folder. Choose the folder containing both `appcast.xml` and the matching DMG, typically `dist/arm64/`. The preview remembers your selection. To change it, use **Settings → About → Choose Update Folder…**. A build signed with a different update key needs a manual install.
+
 ### Finder and Dock
 
 Finder uses a full-bleed app icon. The Dock uses a separate transparent image so the hair and antenna extend past the background. With **Options → Keep in Dock**, the bundled Dock plug-in can draw the same image after you quit. If you still see an older icon, remove only the old MDView Public shortcut from the Dock, launch the new copy and pin it again.
@@ -33,6 +41,12 @@ Press **⇧⌘N** to show Welcome without leaving your current workspace. Choose
 - Use **Trust** only for folders whose contents and configuration you understand. Existing folders and clones open with AI execution and repository operations disabled. A new empty folder created by MDView starts trusted.
 
 Documents work offline with the included Python runtime, Marked, KaTeX, fonts and DOMPurify. Reading and editing require no Git installation, AI account or MDView account. Markdown supports inline and display math. PDF uses WebKit. Images support **Copy Image** and **Save Image As**. HTML opens as source with a separate sandboxed preview. LaTeX source is editable. MDView does not compile TeX.
+
+### Find in a document or chat
+
+Click a rendered document, an open chat or the chat list, then press **⌘F** or choose **Edit → Find…**. Type a word or phrase. The counter shows your position in that pane. Press **Return** for the next match, **Shift + Return** for the previous one and **Esc** to close. You can keep different searches open on the two sides.
+
+Find searches the displayed Markdown or text, loaded messages in the current chat, or visible entries in the chat list. Chat results refresh as replies arrive. Drafts, files in the sidebar, the editor, visual HTML previews and PDFs are outside this search.
 
 ## Chat
 
@@ -82,7 +96,7 @@ Use **Settings → Git & GitHub** to check Git, start Apple's command line tools
 
 ## Build from source
 
-Use macOS with a Swift 6 toolchain, the macOS SDK, Python 3.11 or newer and Git. The test suite also needs Node.js. The build fetches the pinned Python archive on first use and verifies its digest. Frontend assets are already included. There is no package manager step for app users.
+Use macOS with a Swift 6 toolchain, the macOS SDK, Python 3.11 or newer and Git. The test suite also needs Node.js. The first build downloads Python, Sparkle and the disk image tools as needed and checks their pinned digests. Frontend assets are already included. There is no package manager step for app users.
 
 ```sh
 python3 scripts/audit.py

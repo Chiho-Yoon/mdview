@@ -99,6 +99,7 @@ extension Viewer {
             throw Failure("Workspace ports are inconsistent.")
         }
         print("PASS: offline Markdown, math, sanitization, empty folder, shared and separate windows")
+        try await checkFind(view,check:check)
         func document(_ path: String) async throws {
             _ = try await view.callAsyncJavaScript("document.getElementById('doc-frame').src=path; return true",
                                                     arguments:["path":path],in:nil,contentWorld:.page)
@@ -118,7 +119,7 @@ extension Viewer {
         _ = try await view.evaluateJavaScript("\(doc).querySelector('#toggle-preview').click()")
         try await check(view,"\(doc)?.querySelector('#html-preview')?.contentDocument === null && !\(doc)?.body.dataset.changed")
         try await document("/README.md?edit=1")
-        try await check(view,"!!\(doc)?.querySelector('#editor')")
+        try await check(view,"!!\(doc)?.querySelector('#editor') && !\(doc).defaultView.mdviewFind")
         _ = try await view.evaluateJavaScript("(\(doc)).querySelector('#editor').value='# Saved'; \(doc).querySelector('#save-button').click()")
         try await check(view,"\(doc)?.querySelector('main h1')?.textContent === 'Saved'")
         guard try String(contentsOf:note,encoding:.utf8) == "# Saved" else { throw Failure("Local save failed.") }
@@ -207,6 +208,7 @@ extension Viewer {
         try await check(korean,"\(doc)?.querySelector('.tools a[href*=edit]')?.textContent === '편집' && Array.from(\(doc).querySelectorAll('nav .row .nm')).some(n => n.textContent.trim() === 'Edit')")
         try await check(korean,"\(chat)?.querySelector('#chat-mode')?.value === 'plan' && \(chat)?.querySelector('#chat-input')?.value.includes('root README.md') && \(chat)?.querySelector('#chat-send')?.textContent === '전송' && !\(chat)?.querySelector('#chat-log').children.length")
         print("PASS: Korean controls, untranslated file names and content, separate Plan draft without automatic send")
+        try await checkChatFind(korean,check:check)
         if CommandLine.arguments.contains("--render-previews") {
             open(personal,chat:"/__mdview/chats?welcome=empty")
             let blank = smokeWindows.last!
@@ -240,12 +242,120 @@ extension Viewer {
             guard let home = smokeWindows.last else { throw Failure("Missing workspace preview.") }
             try await check(home,"!!\(chat)?.querySelector('.chatlist') && !!\(doc)?.querySelector('.katex')")
             try await snapshot(home,"workspace-ko")
+            _ = try await home.evaluateJavaScript("window.mdviewOpenChat('/__mdview/chat?sid=c0de0001-1010-2222-3333-444444444444')")
+            try await check(home,"!!\(chat)?.querySelector('#chat-log') && !\(chat)?.querySelector('#chat-title').textContent.includes('…')")
+            _ = try await home.evaluateJavaScript("""
+                window.previewChat = document.getElementById('chat-frame').contentDocument;
+                window.previewDoc = document.getElementById('doc-frame').contentDocument;
+                previewChat.getElementById('chat-title').textContent = '센서 측정값 비교';
+                previewChat.getElementById('chat-log').innerHTML =
+                  '<div class="msg user">센서 A와 B의 측정값을 비교해 줘.</div>' +
+                  '<div class="msg"><p>센서 A는 평균 22 °C, 센서 B는 평균 23 °C입니다.</p>' +
+                  '<p>두 평균의 차이는 1 °C입니다. B는 측정값이 하나 빠져 있으니 실험 노트에서 원인을 확인해 주세요.</p></div>';
+                for (const page of [previewDoc, previewChat]) {
+                  page.defaultView.mdviewFind();
+                  const field = page.querySelector('#mdv-find input');
+                  field.value = '센서';
+                  field.dispatchEvent(new Event('input'));
+                }
+                true
+                """)
+            try await check(home,"previewDoc.querySelector('#mdv-find span')?.textContent==='1 / 2' && previewChat.querySelector('#mdv-find span')?.textContent==='1 / 3'")
+            try await snapshot(home,"find-ko")
         }
         try await checkInterview(personal,check:check)
         try await model.chooseLanguage("en")
 
         for server in servers.values { server.stop() }
         try await Task.sleep(for:.milliseconds(650))
+    }
+
+    private func checkFind(_ view:WKWebView,check:(WKWebView,String) async throws -> Void) async throws {
+        guard let updates = NSApp.mainMenu?.items.first?.submenu?.items.first(where:{
+            $0.action == #selector(Viewer.checkMDViewUpdates(_:))
+        }), updates.title == L("Check for Updates…") else { throw Failure("Missing update menu.") }
+        guard let web = view as? ViewerWebView,
+              let item = NSApp.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] })
+                .first(where:{ $0.action == #selector(ViewerWebView.findInPane(_:)) }),
+              item.keyEquivalent == "f", item.keyEquivalentModifierMask == .command
+        else { throw Failure("Missing Find shortcut.") }
+        let _ = try await web.evaluateJavaScript("""
+            window.doc = document.getElementById('doc-frame').contentDocument;
+            window.list = document.getElementById('chat-frame').contentDocument;
+            doc.defaultView.focus();
+            window.findText = (page, text) => {
+                const field = page.querySelector('#mdv-find input');
+                field.value = text;
+                field.dispatchEvent(new Event('input'));
+            };
+            window.hitCount = page => page.querySelector('#mdv-find span')?.textContent;
+            window.pressKey = (page, key, options={}) => page.activeElement.dispatchEvent(
+                new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options}));
+            true
+            """)
+        web.findInPane(nil)
+        try await check(web,"doc.activeElement?.placeholder === 'Find in document' && !list.querySelector('#mdv-find')")
+        _ = try await web.evaluateJavaScript("findText(doc,'AND BOLD')")
+        try await check(web,"hitCount(doc)==='1 / 1' && !!doc.querySelector('#md strong') && !!doc.querySelector('.katex')")
+        _ = try await web.evaluateJavaScript("""
+            pressKey(doc,'Escape');
+            list.querySelector('.chatlist').innerHTML = '<div>One folder</div><div hidden>Two folders</div>';
+            pressKey(list,'f',{ctrlKey:true,code:'KeyF'});
+            findText(list,'folder')
+            """)
+        try await check(web,"hitCount(list)==='1 / 1' && doc.getElementById('mdv-find').hidden")
+        _ = try await web.evaluateJavaScript("list.querySelector('.chatlist > [hidden]').hidden = false")
+        try await check(web,"hitCount(list)==='1 / 2'")
+        _ = try await web.evaluateJavaScript("pressKey(list,'Escape'); list.querySelector('.chatlist').replaceChildren()")
+        print("PASS: native Find, formatted Markdown and filtered chat list")
+    }
+
+    private func checkChatFind(_ web:WKWebView,check:(WKWebView,String) async throws -> Void) async throws {
+        _ = try await web.evaluateJavaScript("""
+            window.chat = document.getElementById('chat-frame').contentDocument;
+            window.doc = document.getElementById('doc-frame').contentDocument;
+            window.logNode = chat.getElementById('chat-log');
+            window.draft = chat.getElementById('chat-input').value;
+            window.key = (page,value,options={}) => page.activeElement.dispatchEvent(
+              new KeyboardEvent('keydown',{key:value,bubbles:true,cancelable:true,...options}));
+            window.typeFind = (page,value) => {
+              const field = page.querySelector('#mdv-find input');
+              field.value = value;
+              field.dispatchEvent(new Event('input'));
+            };
+            logNode.innerHTML = '<div class="msg user">판단 근거는 어디에 남기면 될까요?</div>' +
+                '<div class="msg"><p>결정과 <strong>판단 근거</strong>를 함께 기록하세요.</p>' +
+                '<details><summary>예시</summary><pre>원본 데이터를 보존하기로 한 판단 근거</pre></details></div>';
+            key(doc,'f',{metaKey:true,code:'KeyF'});
+            typeFind(doc,'판단 근거');
+            chat.defaultView.focus();
+            chat.body.tabIndex = -1;
+            chat.body.focus();
+            window.mdviewFind();
+            true
+            """)
+        try await check(web,"chat.activeElement?.placeholder==='대화에서 찾기' && doc.querySelector('#mdv-find input')?.placeholder==='문서에서 찾기'")
+        _ = try await web.evaluateJavaScript("""
+            window.sentKeys = [];
+            chat.addEventListener('keydown', e => sentKeys.push(e.key));
+            window.countFind = () => chat.querySelector('#mdv-find span').textContent;
+            typeFind(chat,'판단 근거');
+            key(chat,'Enter',{isComposing:true});
+            key(chat,'Enter',{ctrlKey:true})
+            """)
+        try await check(web,"countFind()==='1 / 3' && !logNode.querySelector('details').open && doc.querySelector('#mdv-find span').textContent==='1 / 1'")
+        _ = try await web.evaluateJavaScript("key(chat,'Enter',{shiftKey:true})")
+        try await check(web,"countFind()==='3 / 3' && logNode.querySelector('details').open")
+        _ = try await web.evaluateJavaScript("key(chat,'Enter'); logNode.insertAdjacentHTML('beforeend','<p>추가 판단 근거 [a+b]</p>')")
+        try await check(web,"countFind()==='1 / 4' && chat.activeElement.closest('#mdv-find') !== null")
+        _ = try await web.evaluateJavaScript("typeFind(chat,'[a+b]')")
+        try await check(web,"countFind()==='1 / 1'")
+        _ = try await web.evaluateJavaScript("typeFind(chat,'root README.md')")
+        try await check(web,"countFind()==='0 / 0'")
+        _ = try await web.evaluateJavaScript("key(chat,'Escape'); key(doc,'Escape')")
+        try await check(web,"!sentKeys.length && chat.getElementById('mdv-find').hidden && chat.getElementById('chat-input').value===draft && !chat.defaultView.CSS.highlights?.has('mdv-match')")
+        _ = try await web.evaluateJavaScript("logNode.replaceChildren()")
+        print("PASS: independent Korean Find, IME, wraparound, disclosure, live results, literal text, draft and Esc")
     }
 
     // Exercise the real SwiftUI → WebKit handoff in the very same NSWindow.
@@ -682,7 +792,7 @@ extension Viewer {
     private func snapshot(_ webView:WKWebView,_ name:String) async throws {
         try await Task.sleep(for:.milliseconds(700))
         let config = WKSnapshotConfiguration()
-        config.snapshotWidth = name == "pdf" ? 550 : 880
+        config.snapshotWidth = name == "pdf" ? 550 : name == "find-ko" ? 1280 : 880
         let preview = try await webView.takeSnapshot(configuration:config)
         if let bytes = preview.tiffRepresentation, let bitmap = NSBitmapImageRep(data:bytes) {
             try bitmap.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent(name+".png"),options:.atomic)

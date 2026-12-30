@@ -1,7 +1,10 @@
 # Third-party notices
 
+[한국어](#서드파티-고지)
+
 The source license covers MDView's own code. The following independent works retain their own licenses.
 
+- [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) provides macOS updates. See the [Sparkle license and third-party notices](licenses/Sparkle.txt). The build tools dmgbuild, ds_store and mac_alias are used only while packaging the disk image.
 - [Marked 12.0.2](https://github.com/markedjs/marked/tree/v12.0.2) is included under the MIT license and the notices in [marked-LICENSE.txt](frontend/vendor/marked-LICENSE.txt).
 - [KaTeX 0.16.11](https://github.com/KaTeX/KaTeX/tree/v0.16.11), including its web fonts, is distributed with [katex-LICENSE.txt](frontend/vendor/katex-LICENSE.txt).
 - [DOMPurify 3.3.3](https://github.com/cure53/DOMPurify/tree/3.3.3) is provided unmodified under Apache 2.0. See [DOMPurify-LICENSE.txt](frontend/vendor/DOMPurify-LICENSE.txt).
@@ -18,3 +21,25 @@ The project owner supplied the MDView logo in `macos/Resources/MDView.png`. The 
 The names OpenAI, Codex, Claude, Anthropic and GitHub identify independent services. The publishers do not sponsor or endorse MDView. The MIT license on this project does not grant rights in third-party names or logos. The two unmodified OpenAI Blossom images in `frontend/vendor/` identify the OpenAI service for Codex in light and dark appearances. They come from [OpenAI’s official brand resources](https://openai.com/brand/). Verify usage and redistribution permissions before making the source, app or screenshots public.
 
 The optional [Claude icon](https://claude.com/icon.png) used for local design previews is excluded from release builds and the source tree. The account card can display the installed Claude app’s Finder icon or a system symbol. See [Claude Code integration and trademark conditions](https://code.claude.com/docs/en/legal-and-compliance).
+
+# 서드파티 고지
+
+프로젝트 라이선스는 MDView가 자체 제작한 코드에 적용됩니다. 다음 구성 요소에는 각각의 라이선스가 적용됩니다.
+
+- [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1)은 macOS 앱 업데이트를 담당합니다. [Sparkle 라이선스와 서드파티 고지](licenses/Sparkle.txt)를 참고하세요. dmgbuild, ds_store, mac_alias는 설치 디스크 이미지를 만들 때만 사용합니다.
+- [Marked 12.0.2](https://github.com/markedjs/marked/tree/v12.0.2)는 MIT 라이선스와 [marked-LICENSE.txt](frontend/vendor/marked-LICENSE.txt)의 고지에 따라 포함됩니다.
+- [KaTeX 0.16.11](https://github.com/KaTeX/KaTeX/tree/v0.16.11)과 웹 글꼴은 [katex-LICENSE.txt](frontend/vendor/katex-LICENSE.txt)와 함께 배포됩니다.
+- [DOMPurify 3.3.3](https://github.com/cure53/DOMPurify/tree/3.3.3)은 Apache 2.0에 따라 원본 그대로 제공합니다. [DOMPurify-LICENSE.txt](frontend/vendor/DOMPurify-LICENSE.txt)를 참고하세요.
+- macOS 빌드에는 불필요한 구성 요소를 덜어낸 [CPython 3.12.16](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)이 포함됩니다. Python 라이선스와 고지는 [licenses/python](licenses/python)과 앱 리소스의 runtime/lib/python3.12/LICENSE.txt에서 확인할 수 있습니다.
+
+Codex, Claude Code, Git, GitHub CLI는 사용자가 별도로 설치하는 외부 도구입니다. 각 도구와 서비스에는 제공자의 약관이 적용됩니다. MDView는 해당 제공자와 독립적입니다. Bubble 알림음은 프로젝트 소스로 생성하며 Finder 아이콘과 선택형 기본 알림음은 사용자 기기의 macOS에서 가져옵니다.
+
+## MDView 이미지
+
+프로젝트 소유자가 제공한 로고는 `macos/Resources/MDView.png`에 있습니다. 빌드 과정에서 이 이미지로 macOS 앱 아이콘을 만듭니다. 정식 공개 전에 재배포 권리를 확인하세요.
+
+## 서비스 이름과 표장
+
+OpenAI, Codex, Claude, Anthropic, GitHub는 각 서비스를 식별하기 위한 이름입니다. 해당 회사가 MDView를 후원하거나 보증하지 않습니다. 이 프로젝트의 MIT 라이선스는 타사 명칭과 로고에 대한 권리를 부여하지 않습니다. `frontend/vendor/`의 OpenAI Blossom 이미지 두 개는 밝은 화면과 어두운 화면에서 Codex의 제공자인 OpenAI를 표시합니다. [OpenAI 공식 브랜드 자료](https://openai.com/brand/)의 원본을 사용합니다. 소스와 앱, 화면을 공개하기 전 사용 및 재배포 권한을 확인하세요.
+
+로컬 디자인 검토용 [Claude 아이콘](https://claude.com/icon.png)은 정식 빌드와 소스에서 제외합니다. 계정 카드에는 설치된 Claude 앱의 Finder 아이콘 또는 시스템 기호를 표시할 수 있습니다. [Claude Code 통합과 상표 조건](https://code.claude.com/docs/en/legal-and-compliance)을 참고하세요.

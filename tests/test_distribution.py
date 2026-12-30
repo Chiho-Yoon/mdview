@@ -9,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 import wave
 
@@ -60,6 +61,27 @@ class DistributionTests(unittest.TestCase):
             self.assertFalse(audit.allowed(forbidden,audit.RESOURCES))
         self.assertEqual(set(build.ARCHIVES),{"arm64","x86_64"})
         self.assertEqual(release.RELEASE_ARCHES, ("arm64",))
+
+    def test_installer_does_not_modify_signed_bundle_metadata(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(build, "run") as run, \
+             patch.object(build,"cached",return_value=Path(temp)/"fake.whl"), \
+             patch.dict(sys.modules, {"dmgbuild": SimpleNamespace(build_dmg=lambda *a, **kw: verify(**kw))}):
+            root = Path(temp)
+            app = root/(build.NAME+".app")
+
+            def verify(settings):
+                self.assertEqual(settings["files"], [str(app)])
+                self.assertEqual(settings["symlinks"], {"Applications": "/Applications"})
+                self.assertFalse(settings.get("hide_extensions"))
+                self.assertTrue(settings["background"].endswith("Install.png"))
+                icons = settings["icon_locations"]
+                self.assertLess(icons[app.name][0], icons["Applications"][0])
+                self.assertEqual(icons[app.name][1], icons["Applications"][1])
+                (root/"Applications").symlink_to("/Applications")
+                settings["create_hook"](root, settings)
+                run.assert_called_with("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
+
+            build.disk_image(root,app,root/"image.dmg")
 
     def test_preview_images_are_local_and_never_enter_releases(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(build, "BUILD", Path(temp).resolve()):

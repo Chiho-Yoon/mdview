@@ -33,7 +33,7 @@ final class InterviewSession: NSObject, ObservableObject, WKNavigationDelegate, 
             let config = WKWebViewConfiguration()
             config.websiteDataStore = server.store
             config.userContentController.add(self,name:"proposalReady")
-            let web = WKWebView(frame:.zero,configuration:config)
+            let web = ViewerWebView(frame:.zero,configuration:config)
             web.navigationDelegate = self
             web.uiDelegate = app
             self.server = server

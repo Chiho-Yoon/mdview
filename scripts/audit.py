@@ -16,6 +16,7 @@ RESOURCES = (
     r"frontend/vendor/(?:[a-zA-Z]+-LICENSE\.txt|(?:katex|marked|purify)\.min\.js|katex\.min\.css)",
     r"frontend/vendor/fonts/KaTeX_[\w-]+\.(?:woff2?|ttf)",
     r"licenses/python/LICENSE\.[a-z0-9-]+\.txt",
+    r"licenses/Sparkle\.txt",
     r"templates/(?:ko/)?(?:(?:docs|project)/)?(?:[A-Z]+\.md|structure\.json)",
     r"LICENSE|THIRD_PARTY_NOTICES\.md",
 )
@@ -25,7 +26,7 @@ SOURCE = RESOURCES + (
     r"macos/(?:App|Windows|Settings|Resources)/[A-Za-z]+\.swift",
     r"scripts/(?:[a-z_]+\.py|vendor\.sha256)",
     r"tests/test_[a-z_]+\.py",
-    r"docs/[A-Z_]+\.md|README(?:\.ko)?\.md|\.gitignore|\.gitattributes",
+    r"docs/[A-Z_]+(?:\.ko)?\.md|README(?:\.ko)?\.md|\.gitignore|\.gitattributes",
 )
 PRIVATE = (
     rb"/(?:Users|home)/[A-Za-z0-9_.-]+/",

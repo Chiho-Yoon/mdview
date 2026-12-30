@@ -1,5 +1,7 @@
 # Release checklist
 
+[한국어](RELEASE.ko.md)
+
 An ad hoc build is useful for local testing. Keep the repository private and the release unpublished until the checks below are complete.
 
 ## Verify the source
@@ -15,7 +17,7 @@ Check both OpenAI Blossom assets against the pinned digests and [OpenAI’s bran
 
 ## Automated checks
 
-Run on a Mac with Swift 6 and a current SDK, Git, Python 3.11 or newer, Node and network access for the initial runtime download. The app itself includes the runtime and frontend assets. Use a local test login session for WebKit.
+Run on a Mac with Swift 6 and a current SDK, Git, Python 3.11 or newer, Node and network access for the first downloads of Python, Sparkle and the disk image build tools. The app itself includes the runtime and frontend assets. Use a local test login session for WebKit.
 
 ```sh
 python3 -B -m unittest discover -s tests -v
@@ -26,6 +28,14 @@ python3 scripts/build.py --arch arm64 --dmg
 The current release target is Apple silicon. Use the optional `--render-previews` flag together with `--smoke-test` to render the setup views under `.build/previews/`. Review all images for personal information before sharing.
 
 The unit tests use temporary directories, mock model processes, loopback services and local bare Git repositories. The native smoke test verifies offline Markdown, KaTeX, images, a PDF frame and response, HTML isolation, local editing, concurrent windows, draft and alert routing, structure review and navigation to an empty project chat. It does not confirm real accounts, native PDF appearance or OS delivery of notifications.
+
+### Test installation and updates
+
+The build fetches a pinned [Sparkle binary](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.1) and the packaging wheels listed in `scripts/build.py`. It checks the digests before use and embeds only the arm64 framework and its signed helpers. The disk image opens in icon view with bilingual instructions, a Retina background, an arrow and an Applications link. Check the link target and the layout in light and dark Finder windows.
+
+For local tests the first build creates a private preview key in `.build/preview-update.key` with owner-only permissions. Keep this file local and out of archives. Losing it requires a manual install of the next preview. Build with `--dmg`, copy the app to a disposable writable location, increase the version and numeric build, then build another DMG with the same key. In the earlier app, choose **Settings → About → Choose Update Folder…** and select `dist/arm64`. Verify the version, approval, installation and relaunch. Try a second check, cancellation, a modified feed, an altered image and a different test key. Inspect unsaved edits before accepting a restart. Previews do not query GitHub for updates.
+
+On the two sides of a workspace window, test ⌘F, Return, Shift + Return and Esc. Include Korean input, a phrase crossing Markdown formatting, filtered chat lists, incoming replies, expanded details, a pending approval and a draft. Check that Esc only closes Find.
 
 ## Separate acceptance environment
 
@@ -46,16 +56,18 @@ Record the OS, architecture, app commit, CLI versions, result and any follow-up 
 
 Use the [Apple notarization procedure](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Configure a Developer ID Application certificate with its private key and a stored `notarytool` keychain profile. Keep these credentials off disk in this repository. Set `SIGN_IDENTITY` to the full identity and `NOTARY_PROFILE` to the profile name in the release shell. Update the bundle identifier and version if needed before tagging. Use a clean checkout of the reviewed commit.
 
-The following command builds and signs the nested code and app with Hardened Runtime, signs the disk image, submits it to Apple, checks acceptance, staples the ticket and verifies the result. Replace OWNER and REPOSITORY with the intended GitHub target.
+Use a separate [Sparkle EdDSA key](https://sparkle-project.org/documentation/publishing/) for public releases. On the signing Mac, use the verified Sparkle distribution's `bin/generate_keys --account org.mdview.workspace` once. Back up that Keychain entry securely. A release build reads the public key with `-p` and signs through the same account. Never reuse a preview key. Keep the app identifier, update key and repository stable across releases. Increment both `VERSION` and `BUILD_NUMBER` in `scripts/build.py`. Verify the pinned binaries, license notices and update path when upgrading Sparkle.
+
+The following command builds and signs the nested code and app with Hardened Runtime, signs the disk image, submits it to Apple, checks acceptance, staples the ticket and verifies the result. It then signs the final image for Sparkle and signs the bundle-bound appcast. The built-in channel is `https://github.com/OWNER/REPOSITORY/releases/latest/download/appcast.xml`. Its enclosure points to the exact version tag. Keep the feed and image byte-for-byte unchanged after signing. Replace OWNER and REPOSITORY with the intended GitHub target.
 
 ```sh
 python3 scripts/release.py OWNER/REPOSITORY --submit-to-apple
 ```
 
-Recheck installation of the signed image and verify the SHA-256 manifest. Make the reviewed source available under the MIT license only after approval. Create the matching version tag on the intended commit and prepare public release notes in a reviewed file outside this checkout. The next command verifies that tag and the local notarization receipt and uploads the image and checksum manifest as a GitHub draft.
+Recheck installation of the signed image and verify the SHA-256 manifest. Make the reviewed source available under the MIT license only after approval. Create the matching version tag on the intended commit and prepare public release notes in a reviewed file outside this checkout. The next command verifies that tag and the local notarization receipt and uploads the image, signed `appcast.xml` and checksum manifest as a GitHub draft. The receipt covers both assets.
 
 ```sh
 python3 scripts/release.py OWNER/REPOSITORY --github-draft --notes /path/to/release-notes.md
 ```
 
-Review the GitHub-generated source archives, draft text, checksums and image names. Publish the draft manually when all checks are complete. The scripts never create a remote repository, change visibility, push commits or publish a release.
+Review the GitHub-generated source archives, draft text, checksums and image names. Verify an upgrade on a separate staging channel before publication. Publish the draft manually as the latest stable release when all checks are complete. Check the feed and image are accessible without authentication. The scripts never create a remote repository, change visibility, push commits or publish a release.

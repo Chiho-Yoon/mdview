@@ -4,13 +4,27 @@
 
 MDView는 왼쪽에서 파일을 찾고 가운데에서 문서를 읽거나 편집하면서 오른쪽에서 AI와 대화하는 로컬 중심의 앱입니다. 앱에서 한국어와 영어를 선택할 수 있습니다.
 
-[English](README.md) · [개인정보와 저장 위치](docs/PRIVACY.md) · [출시 전 점검](docs/RELEASE.md) · [라이선스](LICENSE)
+[English](README.md) · [개인정보와 저장 위치](docs/PRIVACY.ko.md) · [출시 전 점검](docs/RELEASE.ko.md) · [라이선스](LICENSE)
 
 ## 설치
 
 이 버전은 macOS 14 이상의 Apple Silicon Mac용입니다. 검증된 DMG를 열고 **MDView Public**을 Applications로 드래그합니다. 로컬 개발용 빌드에는 임시 서명을 사용하므로 다운로드한 복사본은 macOS가 차단할 수 있습니다. 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
 
 앱에는 Python, Markdown 렌더러, KaTeX, 수식 글꼴이 포함됩니다. 문서를 읽고 편집할 때는 인터넷, Git, AI 계정이 필요 없습니다. 별도 MDView 회원가입도 없습니다.
+
+복사가 끝나면 디스크 이미지를 꺼내고 **응용 프로그램**에서 **MDView Public**을 여세요. 0.7.0 이전 공개판을 쓰고 있다면 작업을 저장한 뒤 ⌘⌥Q로 공개판을 종료하고 이번에 한 번 직접 교체하세요.
+
+## 업데이트 확인
+
+**MDView → 업데이트 확인…** 또는 **설정 → 앱 정보 → 업데이트 확인…**을 누르세요. 새 버전이 있으면 저장하지 않은 문서와 진행 중인 대화를 먼저 정리한 뒤 설치와 재실행을 선택하세요. 정식 배포판은 [Sparkle](https://sparkle-project.org/documentation/)로 GitHub Releases를 확인합니다. **앱 정보**에서 **업데이트 자동 확인**을 켤 수 있습니다. 기본값은 꺼짐이며 설치 전에는 확인을 받습니다.
+
+로컬 시험판에서는 `appcast.xml`과 해당 DMG가 함께 들어 있는 폴더를 선택하세요. 직접 빌드했다면 보통 `dist/arm64/`입니다. 다음에는 같은 폴더를 확인합니다. **설정 → 앱 정보 → 업데이트 폴더 선택…**에서 위치를 바꿀 수 있습니다. 업데이트 서명 키가 다른 빌드는 직접 설치해야 합니다.
+
+## 문서와 대화에서 찾기
+
+검색할 문서나 대화, 대화 목록을 클릭하고 **⌘F**를 누르세요. **편집 → 찾기…**로도 열 수 있습니다. 검색어를 입력하면 현재 위치와 일치하는 개수가 표시됩니다. **Return**으로 다음 결과, **Shift + Return**으로 이전 결과로 이동하고 **Esc**로 닫습니다. 양쪽에서 서로 다른 단어를 동시에 찾을 수 있습니다.
+
+문서에서는 화면에 표시된 Markdown과 텍스트를, 대화에서는 현재 불러온 메시지를, 대화 목록에서는 보이는 항목을 찾습니다. 새 답변이 들어오면 검색 결과도 갱신됩니다. 작성 중인 메시지, 왼쪽 파일 목록, 편집 화면, HTML 미리보기와 PDF는 검색 범위에서 제외됩니다.
 
 ## Finder와 Dock 아이콘
 
@@ -115,7 +129,7 @@ Codex는 **읽기 전용**, Claude Code는 **수동**으로 시작합니다. Cod
 
 ## 개발용 빌드
 
-Swift 6, macOS SDK, Python 3.11 이상과 Git이 필요합니다. 자동 테스트에는 Node.js도 사용합니다. 최초 빌드 때 내장 Python을 내려받아 검증합니다.
+Swift 6, macOS SDK, Python 3.11 이상과 Git이 필요합니다. 자동 테스트에는 Node.js도 사용합니다. 최초 빌드 때 필요한 Python, Sparkle, 디스크 이미지 제작 도구를 내려받아 지정된 해시로 검증합니다.
 
 ```sh
 python3 scripts/audit.py
@@ -124,4 +138,13 @@ python3 scripts/build.py --arch arm64 --dmg
 "dist/arm64/MDView Public.app/Contents/MacOS/MDView" --smoke-test
 ```
 
-결과는 `dist/arm64/`에 생성됩니다.
+빌드 결과는 `dist/arm64/`에 생성됩니다. 기본 동작 시험은 격리된 임시 워크스페이스를 만들고 로그인이나 메시지 전송 없이 앱의 WebKit 화면을 확인합니다. 새 Mac과 계정에서의 검증, 서명, 공증 절차는 [출시 전 점검](docs/RELEASE.ko.md)을 참고하세요.
+
+## 소스 구성
+
+- `macos/`에는 AppKit 창 관리, SwiftUI 초기 설정과 설정 화면, Git 및 연구 환경 패널, WebKit 연동 코드가 있습니다.
+- `backend/command.py`는 Mac 앱의 제어 인터페이스입니다. `backend/server/`는 워크스페이스마다 인증된 루프백 주소를 제공합니다. 워크스페이스, 문서, Git, 연구, 채팅 서비스는 같은 방식으로 워크스페이스가 등록된 폴더인지 확인합니다.
+- `frontend/`에는 뷰어, 편집기, 대화, 분할 패널과 오프라인 리소스가 있고 `templates/`에는 표준 연구 구조가 있습니다.
+- `scripts/`에는 빌드, 소스 검사와 배포 도구가 있습니다. `tests/`는 임시 폴더, 모의 AI와 로컬 Git 원격 저장소를 사용합니다.
+
+의존성의 라이선스는 [서드파티 고지](THIRD_PARTY_NOTICES.md)를 참고하세요.

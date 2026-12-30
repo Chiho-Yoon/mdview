@@ -218,6 +218,7 @@ class PageKeys:
         self.approval_key = secrets.token_hex(32)
 
 
+FIND_JS = script("find")
 EDITOR_JS = script("editor")
 
 
@@ -488,6 +489,8 @@ class Handler(BaseHTTPRequestHandler):
         if not embed:
             early = f'<script nonce="{nonce}">{self.early_script()}</script>'
             libs += f'<script nonce="{nonce}">{PAGE_JS}</script>'
+        if any(marker in content for marker in ('<article id="md">', '<article id="chat-log">', '<article class="chatpane">', '<pre class="source">')):
+            libs += f'<script nonce="{nonce}">{FIND_JS}</script>'
         inner = f'<main><div class="crumbs">{crumbs}</div>{content}</main>'
         page = (
             f'<!doctype html><html lang="{language.current()}"><head><meta charset="utf-8">'
@@ -827,7 +830,8 @@ class Handler(BaseHTTPRequestHandler):
             '<button id="split-up" hidden title="Chats of the folder above">↑ Up</button>'
             f'{buttons}<button id="split-list">{LIST_ICON}<span>Chat List</span></button></div>'
             f'<iframe id="chat-frame" {source}data-pane="{html.escape(pane)}" title="Chat"></iframe></div></div>'
-            f'{popup}<script nonce="{nonce}">translateControls();\n{script}</script></body></html>'
+            f'{popup}<script nonce="{nonce}">translateControls();\n{script}</script>'
+            f'<script nonce="{nonce}">{FIND_JS}</script></body></html>'
         )
         self.send_bytes(page.encode(), "text/html; charset=utf-8", csp=csp)
 

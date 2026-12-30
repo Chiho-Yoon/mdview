@@ -288,6 +288,20 @@ class Tests(unittest.TestCase):
             self.assertEqual("Accept edits" in page2,name=="claude")
             for js in re.findall(r'<script nonce="[^"]+">([\s\S]*?)</script>',page2):
                 subprocess.run(["node","--check"],input=js,text=True,check=True)
+    def test_find_in_reading_panes(self):
+        (self.root/"notes.txt").write_text("A text document")
+        (self.root/"sample.html").write_text("<b>Source</b>")
+        for path in ("/note.md", "/notes.txt", "/sample.html", m.SPLIT_PATH, m.CHATS_PATH,
+                     m.CHATS_PATH+"?trash=1", m.CHAT_PATH+"?sid="+self.sid,
+                     m.CHAT_PATH+"?sid="+str(uuid.uuid4())):
+            with self.subTest(path=path):
+                page = self.http(path)
+                self.assertEqual(page.count(m.FIND_JS),1)
+                self.assertIn('<script nonce="',page)
+        for path in ("/note.md?edit=1", "/note.md?raw=1", "/sample.html?mdview-preview=1"):
+            self.assertNotIn(m.FIND_JS,self.http(path))
+        subprocess.run(["node","--check"], input=m.FIND_JS,text=True,check=True)
+
     def test_chat_rename(self):
         self.assertTrue(self.send_card(kind="user",text="Original")["ok"])
         self.finish()
