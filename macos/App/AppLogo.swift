@@ -5,7 +5,7 @@ import SwiftUI
 // applicationIconImage, which would put a second frame around the artwork here.
 @MainActor
 struct AppLogo: View {
-    static let artwork = NSImage(contentsOf: Backend.resources.appendingPathComponent("MDView.png"))
+    static let artwork = NSImage(contentsOf: Backend.resources.appendingPathComponent("mdview.png"))
     let size: CGFloat
 
     var body: some View {

@@ -10,7 +10,7 @@ import SwiftUI
         NSBezierPath(roundedRect:NSRect(x:42,y:470,width:355,height:66),xRadius:10,yRadius:10).fill()
         ("Offline PDF preview" as NSString).draw(at:NSPoint(x:68,y:490),
             withAttributes:[.font:NSFont.boldSystemFont(ofSize:23),.foregroundColor:NSColor.white])
-        ("MDView · sample page" as NSString).draw(at:NSPoint(x:44,y:432),
+        ("mdview · sample page" as NSString).draw(at:NSPoint(x:44,y:432),
             withAttributes:[.font:NSFont.systemFont(ofSize:14),.foregroundColor:NSColor.darkGray])
     }
 }
@@ -32,7 +32,7 @@ extension Viewer {
 
     // Runs only against isolated generated fixtures. Never starts a model or Git.
     func smoke() async throws {
-        let root = Backend.support.deletingLastPathComponent().appendingPathComponent("MDView-" + UUID().uuidString)
+        let root = Backend.support.deletingLastPathComponent().appendingPathComponent("mdview-" + UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         defer {
             try? FileManager.default.removeItem(at:root)
@@ -196,6 +196,21 @@ extension Viewer {
             try await check(sample,"\(doc)?.querySelector('h1')?.textContent === 'Field notes' && !!\(doc)?.querySelector('.katex')")
             try await check(sample,"!!\(chat)?.querySelector('.chatlist')")
             try await snapshot(sample,"workspace")
+            // Documentation fixtures live in the smoke-test WebView only. Never start an assistant.
+            _ = try await sample.evaluateJavaScript("window.mdviewOpenChat('/__mdview/chat?sid=c0de0001-1010-2222-3333-444444444444')")
+            try await check(sample,"!!\(chat)?.querySelector('#chat-log') && !\(chat)?.querySelector('#chat-title').textContent.includes('…')")
+            _ = try await sample.evaluateJavaScript("""
+                window.previewChat = document.getElementById('chat-frame').contentDocument;
+                previewChat.getElementById('chat-banner').hidden = true;
+                previewChat.getElementById('chat-title').textContent = 'Planning the site comparison';
+                previewChat.getElementById('chat-log').innerHTML =
+                  '<div class="msg user">Read Overview.md. What should I check before comparing the three sites?</div>' +
+                  '<div class="msg"><p>Start with the shared calibration log. Check that all three sites used the same units and reference.</p>' +
+                  '<p>Only <strong>Orchard</strong> is marked as reviewed. Confirm the 18 Hilltop samples and check whether the 16 River samples are planned or already collected.</p>' +
+                  '<p>Record those answers in the project status so the next session can pick up there.</p></div>';
+                true
+                """)
+            try await snapshot(sample,"guide")
         }
         try await model.chooseLanguage("ko")
         try "# Save\n\n다음에 할 일과 판단 근거를 남깁니다.\n\n$x^2$".write(
@@ -216,6 +231,11 @@ extension Viewer {
             try await check(blank,"!!\(chat)?.querySelector('.project-invite') && \(chat)?.querySelectorAll('.newchat').length === 2")
             try await snapshot(blank,"empty-ko")
             let notesFolder = URL(fileURLWithPath:personal.root)
+            for directory in ["data", "reports", "scripts"] {
+                try FileManager.default.createDirectory(at:notesFolder.appendingPathComponent(directory),withIntermediateDirectories:true)
+            }
+            try "# 기록 규칙".write(to:notesFolder.appendingPathComponent("Protocol.md"),atomically:true,encoding:.utf8)
+            try "# 진행 상황".write(to:notesFolder.appendingPathComponent("STATUS.md"),atomically:true,encoding:.utf8)
             try """
                 # 실험 기록
 
@@ -247,11 +267,17 @@ extension Viewer {
             _ = try await home.evaluateJavaScript("""
                 window.previewChat = document.getElementById('chat-frame').contentDocument;
                 window.previewDoc = document.getElementById('doc-frame').contentDocument;
+                previewChat.getElementById('chat-banner').hidden = true;
                 previewChat.getElementById('chat-title').textContent = '센서 측정값 비교';
                 previewChat.getElementById('chat-log').innerHTML =
-                  '<div class="msg user">센서 A와 B의 측정값을 비교해 줘.</div>' +
+                  '<div class="msg user">Notes.md를 읽고 센서 A와 B의 측정값을 비교해 줘. 보고서에 적기 전에 확인할 점도 알려 줘.</div>' +
                   '<div class="msg"><p>센서 A는 평균 22 °C, 센서 B는 평균 23 °C입니다.</p>' +
-                  '<p>두 평균의 차이는 1 °C입니다. B는 측정값이 하나 빠져 있으니 실험 노트에서 원인을 확인해 주세요.</p></div>';
+                  '<p>B가 1 °C 높지만 유효한 값은 A가 3개, B가 2개예요. 같은 시간에 측정한 값끼리 비교했는지 확인해 주세요.</p>' +
+                  '<p>빠진 값의 원인을 찾으면 <strong>STATUS.md</strong>에 기록해 두세요. 다음 대화에서 비교에 쓴 기준을 바로 확인할 수 있어요.</p></div>';
+                true
+                """)
+            try await snapshot(home,"guide-ko")
+            _ = try await home.evaluateJavaScript("""
                 for (const page of [previewDoc, previewChat]) {
                   page.defaultView.mdviewFind();
                   const field = page.querySelector('#mdv-find input');
@@ -285,8 +311,11 @@ extension Viewer {
     }
 
     private func checkFind(_ view:WKWebView,check:(WKWebView,String) async throws -> Void) async throws {
+        guard let about = NSApp.mainMenu?.items.first?.submenu?.items.first(where:{
+            $0.action == #selector(Viewer.showAbout(_:))
+        }), about.title == L("About mdview") else { throw Failure("Missing About menu.") }
         guard let updates = NSApp.mainMenu?.items.first?.submenu?.items.first(where:{
-            $0.action == #selector(Viewer.checkMDViewUpdates(_:))
+            $0.action == #selector(Viewer.checkForAppUpdates(_:))
         }), updates.title == L("Check for Updates…") else { throw Failure("Missing update menu.") }
         guard let web = view as? ViewerWebView,
               let item = NSApp.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] })
@@ -740,7 +769,7 @@ extension Viewer {
               let finder = app.object(forInfoDictionaryKey:"CFBundleIconFile") as? String,
               NSImage(contentsOf:Backend.resources.appendingPathComponent(finder))?.isValid == true,
               let name = app.object(forInfoDictionaryKey:"NSDockTilePlugIn") as? String,
-              name == "MDView.docktileplugin",
+              name == "mdview.docktileplugin",
               let url = app.builtInPlugInsURL?.appendingPathComponent(name),
               let plugin = Bundle(url:url), plugin.bundleIdentifier == "org.mdview.workspace.docktile",
               let resource = plugin.url(forResource:"RunningIcon",withExtension:"png"),
@@ -806,7 +835,7 @@ extension Viewer {
     private func snapshot(_ webView:WKWebView,_ name:String) async throws {
         try await Task.sleep(for:.milliseconds(700))
         let config = WKSnapshotConfiguration()
-        config.snapshotWidth = name == "pdf" ? 550 : name == "find-ko" ? 1280 : 880
+        config.snapshotWidth = name == "pdf" ? 550 : (name == "find-ko" || name.hasPrefix("guide")) ? 1280 : 880
         let preview = try await webView.takeSnapshot(configuration:config)
         if let bytes = preview.tiffRepresentation, let bitmap = NSBitmapImageRep(data:bytes) {
             try bitmap.representation(using:.png,properties:[:])?.write(to:output.appendingPathComponent(name+".png"),options:.atomic)

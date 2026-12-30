@@ -4,16 +4,24 @@
 
 An ad hoc build is useful for local testing. Keep the repository private and the release unpublished until the checks below are complete.
 
+## GitHub repository
+
+Use `mdview` for both the repository and the app. Set the GitHub About description to the following text.
+
+> mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
+
+The default README links to the Korean version and the two user guides. Verify these links in GitHub's rendered view. Keep the source preview notice until the first notarized release is available. Then replace it in both languages with the tested installer link and checksum instructions.
+
 ## Verify the source
 
 - Review the exact files, commit author addresses and full history that will become public. Start distribution from this repository's own history. Exclude personal paths, remote-host configuration, model sessions, keys, private test fixtures, build products and research materials.
 - Run `python3 scripts/audit.py` and inspect the source diff. The audit checks paths, file sizes, selected credential patterns and the vendor digest list. It cannot determine ownership or find every sensitive value.
 - Review [third-party notices](../THIRD_PARTY_NOTICES.md), the original artwork, the bundled font licenses and CPython's included dependency notices. Review the license and redistribution rights for every new asset.
 - Confirm the master PNG digest in `scripts/audit.py`. Check that the Finder icon fills the system mask at list and icon sizes. Inspect the unmasked artwork in the language, Welcome and About views. Compare the running and pinned [Dock tiles](https://developer.apple.com/documentation/appkit/nsdocktileplugin) on both light and dark backgrounds, with the hair and antenna above the tile and the page visible below. Verify the nested plug-in signature and its copy of `RunningIcon.png`. The smoke test loads the plug-in in the test app. On a clean Mac also pin the installed app, quit it and check the Dock after login.
-- Keep declared versions and both architecture hashes together. Check upstream manifests for [Python](https://github.com/astral-sh/python-build-standalone/releases), [Codex](https://github.com/openai/codex/releases), [Claude Code](https://code.claude.com/docs/en/setup) and [GitHub CLI](https://github.com/cli/cli/releases). For frontend changes verify source packages and licenses before updating `scripts/vendor.sha256`.
+- Keep declared versions and the hashes for each supported build and external tool together. Check upstream manifests for [Python](https://github.com/astral-sh/python-build-standalone/releases), [Codex](https://github.com/openai/codex/releases), [Claude Code](https://code.claude.com/docs/en/setup) and [GitHub CLI](https://github.com/cli/cli/releases). For frontend changes verify source packages and licenses before updating `scripts/vendor.sha256`.
 - Recheck the current [Codex app-server interface](https://developers.openai.com/codex/app-server/), [Anthropic integration and authentication conditions](https://code.claude.com/docs/en/legal-and-compliance) and [GitHub CLI login behavior](https://cli.github.com/manual/gh_auth_login). Use the unmodified Claude Code CLI and each end user's own account. Confirm that distribution and intended use comply with the applicable agreements. No CLI executable belongs in a disk image.
 
-Check both OpenAI Blossom assets against the pinned digests and [OpenAI’s brand guidelines](https://openai.com/brand/). Confirm usage and redistribution rights before any publication. Keep the optional private Claude mark, design previews and screenshots out of releases. The `--preview-marks` flag works only for local ad hoc builds without a release URL. Check [Anthropic’s stated permissions](https://code.claude.com/docs/en/legal-and-compliance).
+Check both OpenAI Blossom assets against the pinned digests and [OpenAI’s brand guidelines](https://openai.com/brand/). Confirm usage and redistribution rights before any publication. Exclude the optional private Claude mark and local previews from distribution. Only the two reviewed screenshots in `docs/images/` belong in the source documentation. Keep them out of the app and DMG. The `--preview-marks` flag works only for local ad hoc builds without a release URL. Check [Anthropic’s stated permissions](https://code.claude.com/docs/en/legal-and-compliance).
 
 ## Automated checks
 
@@ -22,10 +30,10 @@ Run on a Mac with Swift 6 and a current SDK, Git, Python 3.11 or newer, Node and
 ```sh
 python3 -B -m unittest discover -s tests -v
 python3 scripts/build.py --arch arm64 --dmg
-"dist/arm64/MDView Public.app/Contents/MacOS/MDView" --smoke-test
+"dist/arm64/mdview.app/Contents/MacOS/mdview" --smoke-test
 ```
 
-The current release target is Apple silicon. Use the optional `--render-previews` flag together with `--smoke-test` to render the setup views under `.build/previews/`. Review all images for personal information before sharing.
+The current release target is Apple silicon. Use the optional `--render-previews` flag together with `--smoke-test` to render the setup views under `.build/previews/`. Review all images for personal information before sharing. Generate documentation images without `--preview-marks`. Check `guide.png` and `guide-ko.png` for private paths, account details, unintended marks and metadata before replacing the corresponding workspace images and digests in `scripts/audit.py`.
 
 The unit tests use temporary directories, mock model processes, loopback services and local bare Git repositories. The native smoke test verifies offline Markdown, KaTeX, images, a PDF frame and response, HTML isolation, local editing, concurrent windows, draft and alert routing, structure review and navigation to an empty project chat. It does not confirm real accounts, native PDF appearance or OS delivery of notifications.
 

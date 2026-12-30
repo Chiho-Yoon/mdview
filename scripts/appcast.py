@@ -41,7 +41,7 @@ def write(tools, app_info, image, preview_key=None):
         raise ValueError("Invalid update channel or signature policy.")
     if app_info["SUPublicEDKey"] != public_key(tools, bundle_id, preview_key):
         raise ValueError("The signing key does not match this build.")
-    if image.name != f"MDView-{version}-arm64.dmg":
+    if image.name != f"mdview-{version}-arm64.dmg":
         raise ValueError("Unexpected update image name.")
     signer = [tools/"sign_update"]
     signer.extend(["--account", bundle_id] if base else ["--ed-key-file", preview_key])
@@ -54,7 +54,7 @@ def write(tools, app_info, image, preview_key=None):
     ET.SubElement(channel, "title").text = app_info["CFBundleDisplayName"]
     ET.SubElement(channel, f"{{{NS}}}bundleIdentifier").text = bundle_id
     item = ET.SubElement(channel, "item")
-    ET.SubElement(item, "title").text = f"MDView Public {version}"
+    ET.SubElement(item, "title").text = f"{app_info['CFBundleDisplayName']} {version}"
     for k,v in (("version",app_info["CFBundleVersion"]), ("shortVersionString",version),
                 ("minimumSystemVersion",app_info["LSMinimumSystemVersion"])):
         ET.SubElement(item, f"{{{NS}}}{k}").text = v

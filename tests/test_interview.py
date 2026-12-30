@@ -189,7 +189,7 @@ class GuideTests(Isolated):
                 self.assertIn("이미 답한 내용은 건너뛰고", prompt)
                 self.assertNotIn("어떤 결과를 만들고 싶은지", prompt)
             else:
-                self.assertIn("reusable MDView template", prompt)
+                self.assertIn("reusable mdview template", prompt)
                 self.assertIn("skip questions I have already answered", prompt)
                 self.assertNotIn("what I want to produce", prompt)
             for phrase in ("root README.md","PROJECT.md","STATUS.md","docs/WORKFLOW.md","docs/SHARED.md","Git","JSON"):

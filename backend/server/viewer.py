@@ -157,7 +157,7 @@ END_ICON = (
 
 @functools.lru_cache(maxsize=1)
 def finder_icon():
-    """Render this Mac's Finder icon once, without packaging a copy in MDView."""
+    """Render this Mac's Finder icon once, without packaging a copy in mdview."""
     source = "/System/Library/CoreServices/Finder.app/Contents/Resources/Finder.icns"
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -421,7 +421,7 @@ class Handler(BaseHTTPRequestHandler):
                         return False
                 except (KeyError, ValueError, OSError):
                     pass
-        self.send_bytes(b"Reopen this workspace in MDView.", "text/plain", 403)
+        self.send_bytes(b"Reopen this workspace in mdview.", "text/plain", 403)
         return True
 
     def host_allowed(self):
@@ -896,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
             body = "<p>" + tr("Could not load local chats. Reopen the workspace or check its location in Settings.") + "</p>"
         else:
             if trash:
-                head += ('<div class="trash-summary">MDView records expire after 30 days. CLI originals are retained.'
+                head += ('<div class="trash-summary">mdview records expire after 30 days. CLI originals are retained.'
                          '<button id="empty-trash" title="Delete visible chats in Trash">Empty Trash</button></div>')
             rows = []
             for s in answer["sessions"]:

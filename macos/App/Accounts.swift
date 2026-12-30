@@ -57,7 +57,7 @@ extension Model {
         let isAuth = ["login","logout","switch"].contains(action)
         if action == "install" && !confirm(L("Install {0}?",title),
             name == "git" ? L("Start Apple’s Command Line Tools installer to get Git. Come back here and check again when it finishes.") :
-                L("Download the official command-line app into MDView’s tools folder and verify it. The provider’s terms apply."),
+                L("Download the official command-line app into mdview’s tools folder and verify it. The provider’s terms apply."),
             "Install") { return }
         if action == "logout" && !confirm(L("Log out of {0}?",title),
             L("This signs out the shared CLI and can affect other apps. Use Disconnect in Settings to keep your login."),"Log Out") { return }
@@ -65,7 +65,7 @@ extension Model {
             L("Finish active chats first. The official CLI will log out, then ask you to sign in again. This also affects other apps using this login. If you cancel, you may stay signed out."),
             "Switch Account") { return }
         if action == "login" && !confirm(L("Sign in to {0}?",title),
-            L("Continue in Terminal and your browser. MDView never asks for your password. This can change the account used by other apps sharing this CLI."),"Sign In") { return }
+            L("Continue in Terminal and your browser. mdview never asks for your password. This can change the account used by other apps sharing this CLI."),"Sign In") { return }
         if action != "refresh" { accounts[name] = nil }
         statuses[name] = action == "install" ? L("Installing {0}… You can continue setup while it downloads.",title) : nil
         tasks.insert(name)

@@ -22,7 +22,7 @@ class Updates(BaseHTTPRequestHandler):
         name = path[len(prefix):]
         if (self.headers.get("Host") != self.server.host or "Origin" in self.headers
                 or not path.startswith(prefix) or not re.fullmatch(
-                    r"appcast\.xml|MDView-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg", name)):
+                    r"appcast\.xml|mdview-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg", name)):
             return self.send_error(404)
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.server.directory)

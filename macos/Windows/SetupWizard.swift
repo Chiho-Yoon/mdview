@@ -194,7 +194,7 @@ struct SetupWizard:View {
         VStack(spacing:16) {
             Spacer()
             AppLogo(size:104)
-            Text("MDView").font(.system(size:32,weight:.bold))
+            Text("mdview").font(.system(size:32,weight:.bold))
             VStack(spacing:4) {
                 Text("Choose your language").font(.title2.weight(.medium))
                 Text("사용할 언어를 선택하세요").font(.title3)
@@ -214,7 +214,7 @@ struct SetupWizard:View {
     }
 
     @ViewBuilder var assistants:some View {
-        Text(L("Choose one or both. You can use an existing sign-in or sign in with your own account. MDView will ask before installing any tools."))
+        Text(L("Choose one or both. You can use an existing sign-in or sign in with your own account. mdview will ask before installing any tools."))
             .fixedSize(horizontal:false,vertical:true)
         ForEach(["claude","codex"],id:\.self) { tool in
             AccountCard(model:model,tool:tool)
@@ -226,7 +226,7 @@ struct SetupWizard:View {
     }
 
     @ViewBuilder var folder:some View {
-        Text(L("A workspace is a folder on your Mac for one area of work. Keep related documents together. MDView keeps the chats for each workspace separate."))
+        Text(L("A workspace is a folder on your Mac for one area of work. Keep related documents together. mdview keeps the chats for each workspace separate."))
             .fixedSize(horizontal:false,vertical:true)
         guidance("lightbulb",L("Give the next chat a starting point"),
             L("A new chat may not know what you decided yesterday. Write your goal, a decision and the next step in a note. Ask the assistant to read it when you return. This is context engineering."))

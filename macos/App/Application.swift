@@ -113,7 +113,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
         let rect = NSRect(x:0,y:0,width:min(1480,screen.width * 0.94),height:min(980,screen.height * 0.9))
         let window = NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        window.title = server.space.title + " — MDView"
+        window.title = server.space.title + " — mdview"
         window.contentMinSize = NSSize(width:700,height:400)
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -240,7 +240,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
     @objc func welcome(_ sender: Any?) {
         if model.language.isEmpty { wizard(.language); return }
         if panels["welcome"] != nil { model.checkAccounts(["claude","codex"]) }
-        panel("welcome", title:"MDView",width:780,height:600) { Welcome(model:model) }
+        panel("welcome", title:"mdview",width:780,height:600) { Welcome(model:model) }
         panels["welcome"]?.contentMinSize = NSSize(width:680,height:560)
     }
 
@@ -324,6 +324,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             NewWorkspace(model:model,clone:clone)
         }
     }
+    @objc func showAbout(_ sender: Any?) { showSettings(section:"About") }
     @objc func settings(_ sender: Any?) { showSettings(section:"General") }
     func showSettings(section: String) {
         model.run { try await self.model.refresh() }
@@ -497,7 +498,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         model.report(Failure(message))
         if windows.isEmpty { welcome(nil) }
     }
-    @objc func checkMDViewUpdates(_ sender: Any?) { Updates.shared.check() }
+    @objc func checkForAppUpdates(_ sender: Any?) { Updates.shared.check() }
 
     private func makeMenu() {
         let bar = NSMenu()
@@ -512,7 +513,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
                 }
             }
         }
-        menu("MDView", [("Check for Updates…", "checkMDViewUpdates:", ""), ("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide MDView", "hide:", "h"), ("Quit MDView", "terminate:", "q")])
+        menu("mdview", [("About mdview", "showAbout:", ""), ("Check for Updates…", "checkForAppUpdates:", ""), ("Settings…", "settings:", ","), ("Test Notification", "testNotification:", ""), ("Hide mdview", "hide:", "h"), ("Quit mdview", "terminate:", "q")])
         menu("File", [("Welcome", "welcome:", "n"), ("Open Folder…", "openFolder:", "o"),
                       ("New Document…", "newDocument:", ""), ("New Workspace Wizard…","startWizard:",""),
                       ("New Workspace…", "newWorkspace:", ""), ("Clone Repository…", "cloneFolder:", ""),
@@ -616,7 +617,7 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
 }
 
 @main
-enum MDView {
+enum ApplicationMain {
     @MainActor static func main() {
         let app = NSApplication.shared
         let viewer = Viewer()

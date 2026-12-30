@@ -319,7 +319,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.rpc("load")["title"],"Original")
 
     def test_chat_list_trash(self):
-        # Include a Claude CLI transcript that has no MDView runner directory.
+        # Include a Claude CLI transcript that has no mdview runner directory.
         claude=str(uuid.uuid4())
         directory=self.root/".claude/projects"/re.sub("[^a-zA-Z0-9]", "-", str(self.root))
         directory.mkdir(parents=True)

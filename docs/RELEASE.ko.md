@@ -4,16 +4,24 @@
 
 임시 서명 빌드는 로컬 테스트용입니다. 다음 점검을 마칠 때까지 저장소를 비공개로 두고 릴리스를 게시하지 마세요.
 
+## GitHub 저장소
+
+저장소와 앱 모두 소문자 `mdview`를 씁니다. GitHub의 About 설명에 아래 문구를 사용하세요.
+
+> mdview is a local-first Markdown workspace for macOS with Codex and Claude Code. Created by Chiho Yoon (chiho.physics@gmail.com) using Codex.
+
+영문 README에서 한국어판과 두 언어의 사용 설명서로 연결되는 링크를 GitHub 화면에서 확인하세요. 첫 공증 릴리스를 게시한 뒤 양쪽 README와 사용 설명서의 소스 시험판 안내를 검증한 설치본 링크와 체크섬 확인 방법으로 바꾸세요.
+
 ## 소스 검토
 
 - 공개될 파일, 커밋 작성자의 이메일과 전체 이력을 검토하세요. 이 독립 저장소의 이력에서 배포를 시작합니다. 개인 경로, 원격 호스트 설정, 모델 세션, 키, 비공개 테스트 자료, 빌드 결과물, 연구 자료를 제외하세요.
 - `python3 scripts/audit.py`를 실행하고 소스 변경 내용을 확인하세요. 검사는 경로, 파일 크기, 일부 인증 정보 패턴, 외부 라이브러리 해시 목록을 확인합니다. 소유권을 판단하거나 모든 민감한 값을 찾아낼 수는 없습니다.
 - [서드파티 고지](../THIRD_PARTY_NOTICES.md), 원본 이미지, 포함된 글꼴 라이선스와 CPython의 의존성 고지를 확인하세요. 새 리소스마다 라이선스와 재배포 권한을 검토하세요.
 - `scripts/audit.py`에서 원본 PNG 해시를 확인합니다. Finder 목록과 아이콘 보기에서 아이콘이 시스템 마스크를 채우는지 봅니다. 언어 선택, 홈, 앱 정보에서 마스크 없는 원본을 확인합니다. 밝은 배경과 어두운 배경에서 실행 중과 고정 상태의 [Dock 아이콘](https://developer.apple.com/documentation/appkit/nsdocktileplugin)을 비교하세요. 머리와 안테나는 위로 나오고 아래에는 페이지가 보여야 합니다. 플러그인 서명과 내부의 `RunningIcon.png`를 확인하세요. 기본 동작 시험은 시험 앱 안에서 플러그인을 불러옵니다. 깨끗한 Mac에서는 설치한 앱을 고정하고 종료한 뒤 다시 로그인해서 Dock을 확인하세요.
-- 버전과 두 아키텍처의 해시를 함께 관리하세요. [Python](https://github.com/astral-sh/python-build-standalone/releases), [Codex](https://github.com/openai/codex/releases), [Claude Code](https://code.claude.com/docs/en/setup), [GitHub CLI](https://github.com/cli/cli/releases)의 배포 목록을 확인하세요. 프런트엔드를 바꿀 때는 `scripts/vendor.sha256`을 갱신하기 전에 원본 패키지와 라이선스를 확인합니다.
+- 지원하는 빌드와 외부 도구마다 버전과 해시를 함께 관리하세요. [Python](https://github.com/astral-sh/python-build-standalone/releases), [Codex](https://github.com/openai/codex/releases), [Claude Code](https://code.claude.com/docs/en/setup), [GitHub CLI](https://github.com/cli/cli/releases)의 배포 목록을 확인하세요. 프런트엔드를 바꿀 때는 `scripts/vendor.sha256`을 갱신하기 전에 원본 패키지와 라이선스를 확인합니다.
 - 최신 [Codex app-server 인터페이스](https://developers.openai.com/codex/app-server/), [Anthropic 통합 및 인증 조건](https://code.claude.com/docs/en/legal-and-compliance), [GitHub CLI 로그인 동작](https://cli.github.com/manual/gh_auth_login)을 다시 확인하세요. 변경하지 않은 Claude Code CLI와 각 사용자의 계정을 이용합니다. 배포 및 사용 방식이 적용 계약을 충족하는지 확인하세요. 외부 서비스 CLI 실행 파일은 디스크 이미지에 넣지 않습니다.
 
-두 OpenAI Blossom 리소스의 고정 해시와 [OpenAI 브랜드 지침](https://openai.com/brand/)을 확인합니다. 공개 전에 사용과 재배포 권리를 확인하세요. 로컬 검토용 Claude 표장, 디자인 미리보기, 화면 캡처는 출시물에서 제외하세요. `--preview-marks`는 릴리스 URL이 없는 로컬 임시 서명 빌드에서만 사용할 수 있습니다. [Anthropic이 밝힌 허용 범위](https://code.claude.com/docs/en/legal-and-compliance)도 확인하세요.
+두 OpenAI Blossom 리소스의 고정 해시와 [OpenAI 브랜드 지침](https://openai.com/brand/)을 확인합니다. 공개 전에 사용과 재배포 권리를 확인하세요. 로컬 검토용 Claude 표장과 디자인 미리보기는 배포하지 마세요. 소스 문서에는 검토한 `docs/images/`의 화면 두 장만 포함하고 앱과 DMG에는 넣지 마세요. `--preview-marks`는 릴리스 URL이 없는 로컬 임시 서명 빌드에서만 사용할 수 있습니다. [Anthropic이 밝힌 허용 범위](https://code.claude.com/docs/en/legal-and-compliance)도 확인하세요.
 
 ## 자동 검사
 
@@ -22,10 +30,10 @@ Swift 6과 최신 SDK, Git, Python 3.11 이상, Node가 있는 Mac에서 실행�
 ```sh
 python3 -B -m unittest discover -s tests -v
 python3 scripts/build.py --arch arm64 --dmg
-"dist/arm64/MDView Public.app/Contents/MacOS/MDView" --smoke-test
+"dist/arm64/mdview.app/Contents/MacOS/mdview" --smoke-test
 ```
 
-현재 출시 대상은 Apple Silicon입니다. `--smoke-test`와 함께 `--render-previews`를 쓰면 `.build/previews/`에 설정 화면을 렌더링합니다. 공유하기 전에 모든 이미지에 개인정보가 없는지 확인하세요.
+현재 출시 대상은 Apple Silicon입니다. `--smoke-test`와 함께 `--render-previews`를 쓰면 `.build/previews/`에 설정 화면을 렌더링합니다. 공유하기 전에 모든 이미지에 개인정보가 없는지 확인하세요. 설명서용 이미지는 `--preview-marks` 없이 생성합니다. `guide.png`와 `guide-ko.png`에서 개인 경로, 계정 정보, 미승인 표장과 메타데이터를 확인한 뒤 해당 워크스페이스 이미지와 `scripts/audit.py`의 해시를 함께 바꾸세요.
 
 단위 테스트는 임시 디렉터리, 모의 모델 프로세스, 루프백 서비스, 로컬 bare Git 저장소를 사용합니다. Mac 앱 기본 동작 시험은 오프라인 Markdown, KaTeX, 이미지, PDF 프레임과 응답, HTML 격리, 로컬 편집, 동시 창, 초안과 알림이 연결되는 창, 구조 검토와 빈 프로젝트 대화로의 이동을 검사합니다. 실제 계정, PDF의 실제 모양과 macOS의 알림 전달은 별도 확인이 필요합니다.
 

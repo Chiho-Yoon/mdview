@@ -29,7 +29,7 @@ def run(*args, **kwargs):
 
 
 def artifact(arch):
-    return ROOT / "dist" / arch / f"MDView-{build.VERSION}-{arch}.dmg"
+    return ROOT / "dist" / arch / f"{build.NAME}-{build.VERSION}-{arch}.dmg"
 
 
 def check_dmg(image):
@@ -116,7 +116,7 @@ def main():
     if tagged != head:
         raise SystemExit(f"The remote {TAG} tag must point at the reviewed commit.")
     run("gh","release","create",TAG,"--repo",args.repository,"--verify-tag","--draft",
-        "--title","MDView " + build.VERSION,"--notes-file",args.notes.resolve(),*files,manifest)
+        "--title",build.NAME + " " + build.VERSION,"--notes-file",args.notes.resolve(),*files,manifest)
 
 
 if __name__ == "__main__":

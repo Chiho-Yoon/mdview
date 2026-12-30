@@ -39,7 +39,7 @@ struct SettingsView: View {
                         Toggle(L("Reopen the last workspace on startup"),isOn:$reopenLast)
                         Toggle(L("Start with the chat panel hidden"),isOn:$hideChat)
                         Button(L("Show Welcome")) { model.app?.welcome(nil) }
-                        Text(L("Close a window with ⌘W. Use ⌘⌥Q to quit MDView and stop its document servers. End running AI processes separately in Chat."))
+                        Text(L("Close a window with ⌘W. Use ⌘⌥Q to quit mdview and stop its document servers. End running AI processes separately in Chat."))
                     case "Appearance":
                         Picker(L("Theme"),selection:$theme) {
                             ForEach(["System","Light","Dark"],id:\.self) { Text(L($0)).tag($0) }
@@ -51,7 +51,7 @@ struct SettingsView: View {
                             .onChange(of:fontSize) { _,_ in model.app?.appearance() }
                         Text(L("Drag a divider to resize its panel. Click it to hide or show the panel. Widths are saved per workspace."))
                     case "AI Assistants":
-                        Text(L("Each assistant uses its own official CLI. Connecting lets MDView run it in trusted folders. Messages and attachments may be sent to the provider."))
+                        Text(L("Each assistant uses its own official CLI. Connecting lets mdview run it in trusted folders. Messages and attachments may be sent to the provider."))
                         ToolRow(model:model,tool:"codex",title:"Codex")
                         ToolRow(model:model,tool:"claude",title:"Claude Code")
                     case "Git & GitHub":
@@ -115,7 +115,7 @@ struct SettingsView: View {
                         }.disabled(!alerts || !sound)
                         Button(L("Test Notification")) { model.app?.testNotification(nil) }.disabled(!alerts)
                     case "Privacy & Storage":
-                        Text(L("Chats and uploads are stored separately for each workspace. Use Chat List → Trash to restore or remove records. After 30 days, MDView removes its own trashed data. External CLI files stay under the CLI’s control."))
+                        Text(L("Chats and uploads are stored separately for each workspace. Use Chat List → Trash to restore or remove records. After 30 days, mdview removes its own trashed data. External CLI files stay under the CLI’s control."))
                         Text(L("Codex uses your CLI login and keeps new local chats separate from the desktop app. Earlier shared chats are read-only here."))
                         Text(L("Template design chats stay out of Chat List and Trash. Applying or saving the design deletes its temporary chats and attachments."))
                         ForEach(model.recent) { item in
@@ -148,9 +148,12 @@ struct SettingsView: View {
                         HStack(spacing:14) {
                             AppLogo(size:66)
                             VStack(alignment:.leading,spacing:5) {
-                                Text("MDView " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
+                                Text("mdview " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""))
                                     .font(.title2.bold())
                                 Text(L("Your documents and AI, together.")).foregroundStyle(.secondary)
+                                Text(L("Created by Chiho Yoon using Codex"))
+                                Link("chiho.physics@gmail.com", destination:URL(string:"mailto:chiho.physics@gmail.com")!)
+                                    .textSelection(.enabled)
                             }
                         }.padding(.vertical,6)
                         Button(L("View License")) { NSWorkspace.shared.open(Backend.resources.appendingPathComponent("LICENSE")) }

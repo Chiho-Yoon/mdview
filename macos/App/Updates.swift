@@ -74,7 +74,7 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.directoryURL = folder
-        panel.message = L("Select the update folder containing appcast.xml and the signed MDView disk image.")
+        panel.message = L("Select the update folder containing appcast.xml and the signed mdview disk image.")
         panel.prompt = L("Check for Updates")
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         guard containsFeed(url) else { throw Failure("This folder does not contain appcast.xml.") }
@@ -139,7 +139,7 @@ struct UpdateControls: View {
             } else {
                 Toggle(L("Automatically check for updates"),
                        isOn:Binding(get:{ updates.automatic },set:updates.setAutomatic))
-                Text(L("MDView checks GitHub Releases and asks before installing.")).foregroundStyle(.secondary)
+                Text(L("mdview checks GitHub Releases and asks before installing.")).foregroundStyle(.secondary)
             }
             if let date = updates.lastChecked {
                 Text(L("Last checked · {0}", date.formatted())).font(.caption).foregroundStyle(.secondary)

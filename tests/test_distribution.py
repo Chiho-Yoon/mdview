@@ -18,6 +18,19 @@ from scripts import audit, build, release
 
 
 class DistributionTests(unittest.TestCase):
+    def test_reviewed_screenshots_are_documentation_only(self):
+        self.assertFalse(audit.allowed("docs/images/desktop.png", audit.SOURCE))
+        for name in audit.DOC_IMAGES:
+            with self.subTest(name=name):
+                audit.check(audit.ROOT / name)
+                self.assertFalse(audit.allowed(name, audit.RESOURCES))
+                with tempfile.TemporaryDirectory() as directory, patch.object(audit, "ROOT", Path(directory).resolve()):
+                    copy = audit.ROOT / name
+                    copy.parent.mkdir(parents=True)
+                    copy.write_bytes(b"unreviewed replacement")
+                    with self.assertRaisesRegex(ValueError, "screenshot"):
+                        audit.check(copy)
+
     def test_runtime_fresh_download_and_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -116,12 +129,12 @@ class DistributionTests(unittest.TestCase):
             files = folder / "Resources"
             files.mkdir()
             build.app_icon(folder, files)
-            self.assertEqual((files / "MDView.png").read_bytes(), (audit.ROOT / audit.ARTWORK).read_bytes())
+            self.assertEqual((files / "mdview.png").read_bytes(), (audit.ROOT / audit.ARTWORK).read_bytes())
             dock = (files / "RunningIcon.png").read_bytes()
             self.assertEqual(struct.unpack(">IIBB", dock[16:26]), (1024, 1024, 8, 6))
-            self.assertNotEqual(dock, (files / "MDView.png").read_bytes())
+            self.assertNotEqual(dock, (files / "mdview.png").read_bytes())
             unpacked = folder / "Check.iconset"
-            build.run("iconutil", "-c", "iconset", files / "MDView.icns", "-o", unpacked)
+            build.run("iconutil", "-c", "iconset", files / "mdview.icns", "-o", unpacked)
             expected = {f"icon_{points}x{points}{suffix}.png": points * scale
                         for points in (16, 32, 128, 256, 512) for scale, suffix in ((1, ""), (2, "@2x"))}
             self.assertEqual({p.name for p in unpacked.glob("*.png")}, set(expected))
@@ -143,7 +156,7 @@ class DistributionTests(unittest.TestCase):
             plugin = contents / "PlugIns" / build.DOCK_PLUGIN
             metadata = plistlib.loads((plugin / "Contents/Info.plist").read_bytes())
             self.assertEqual(metadata["CFBundleIdentifier"], build.BUNDLE_ID + ".docktile")
-            self.assertEqual(metadata["NSPrincipalClass"], "MDViewPublicDockTile")
+            self.assertEqual(metadata["NSPrincipalClass"], "WorkspaceDockTile")
             self.assertEqual(metadata["CFBundlePackageType"], "BNDL")
             self.assertTrue((plugin / "Contents/MacOS" / metadata["CFBundleExecutable"]).is_file())
             self.assertEqual((plugin / "Contents/Resources/RunningIcon.png").read_bytes(), icon)

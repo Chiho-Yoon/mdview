@@ -11,7 +11,7 @@ struct Welcome:View {
                     HStack(spacing:10) {
                         AppLogo(size:60)
                         VStack(alignment:.leading,spacing:3) {
-                            Text("MDView").font(.system(size:26,weight:.bold))
+                            Text("mdview").font(.system(size:26,weight:.bold))
                             Text(L("Your documents and AI, together.")).font(.callout).foregroundStyle(.secondary)
                         }
                     }.padding(.bottom,10)

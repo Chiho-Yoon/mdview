@@ -1,4 +1,4 @@
-"""Codex app-server stdio client for all MDView permission modes."""
+"""Codex app-server stdio client for all mdview permission modes."""
 import contextlib
 import hmac
 import json
@@ -21,7 +21,7 @@ MODES = {
 }
 
 INITIALIZE = dict(id="init", method="initialize", params=dict(
-    clientInfo=dict(name="mdview", title="MDView", version="0.7.1"),
+    clientInfo=dict(name="mdview", title="mdview", version="0.8.0"),
     capabilities=dict(experimentalApi=True, requiredHumanApproval=True)))
 QUESTION = "item/tool/requestUserInput"
 COMMAND = "item/commandExecution/requestApproval"
@@ -285,7 +285,7 @@ def run_turn(api, folder, cwd, meta, msg, prompt, meter, emit, key, lock, inbox,
                         and data.get("threadId") == thread_id and data.get("turnId") == turn_id):
                     approvals.request(event, items.get(data.get("itemId"), {}))
                 else:
-                    send(dict(id=rid, error=dict(code=-32601, message="Unsupported MDView request")))
+                    send(dict(id=rid, error=dict(code=-32601, message="Unsupported mdview request")))
                 continue
             if not thread_id or data.get("threadId") != thread_id:
                 continue

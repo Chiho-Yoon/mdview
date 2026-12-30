@@ -29,7 +29,8 @@ enum Backend {
     static let python = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/runtime/bin/python3.12")
     static let smoke = CommandLine.arguments.contains("--smoke-test")
     static let support: URL = {
-        if smoke { return FileManager.default.temporaryDirectory.appendingPathComponent("MDViewTest-" + UUID().uuidString) }
+        if smoke { return FileManager.default.temporaryDirectory.appendingPathComponent("mdviewTest-" + UUID().uuidString) }
+        // Keep the original directory spelling on case-sensitive volumes.
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MDView")
     }()
 
@@ -71,7 +72,7 @@ enum Backend {
             return result
         }.value
         guard let envelope = try JSONSerialization.jsonObject(with: response) as? JSON else {
-            throw Failure("Invalid response from MDView.")
+            throw Failure("Invalid response from mdview.")
         }
         if let message = envelope["error"] as? String { throw Failure(message) }
         return envelope["result"] as? JSON ?? [:]
@@ -143,7 +144,7 @@ final class Model: ObservableObject {
             return
         }
         let dialog = NSAlert()
-        dialog.messageText = "MDView"
+        dialog.messageText = "mdview"
         dialog.informativeText = L(error.localizedDescription)
         dialog.runModal()
     }

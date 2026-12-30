@@ -1,4 +1,4 @@
-"""Translate MDView interface strings only. Never pass conversation or document text here."""
+"""Translate mdview interface strings only. Never pass conversation or document text here."""
 from functools import cache
 import json
 from pathlib import Path

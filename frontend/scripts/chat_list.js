@@ -35,7 +35,7 @@
     const question = rows.length === 1
       ? ui("Permanently delete this chat?") + "\n“" + rows[0].querySelector(".chat-name").textContent + "”"
       : ui("Permanently delete all {0} visible chats in Trash?", rows.length);
-    if (!confirm(question + "\n\n" + ui("Only MDView records and attachments are deleted. CLI transcripts are retained. This cannot be undone."))) return;
+    if (!confirm(question + "\n\n" + ui("Only mdview records and attachments are deleted. CLI transcripts are retained. This cannot be undone."))) return;
     const targets = Object.fromEntries(rows.map(row => [row.dataset.sid, Number(row.dataset.stamp)]));
     const controls = document.querySelectorAll(".trash-buttons button, #empty-trash");
     controls.forEach(b => b.disabled = true);
@@ -96,8 +96,8 @@
     const input = row.querySelector(".rename-editor input");
     const cancel = row.querySelector('[data-action="cancel-title"]');
     if (input) input.disabled = cancel.disabled = true;
-    if (kind === "trash" && !confirm(ui("Move “{0}” to MDView Trash?", name) + "\n" +
-      ui("After 30 days MDView records and attachments will be removed. CLI originals are retained."))) return;
+    if (kind === "trash" && !confirm(ui("Move “{0}” to mdview Trash?", name) + "\n" +
+      ui("After 30 days mdview records and attachments will be removed. CLI originals are retained."))) return;
     button.disabled = true;
     feedback.textContent = "";
     try {

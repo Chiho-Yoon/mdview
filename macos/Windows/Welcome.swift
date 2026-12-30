@@ -58,7 +58,7 @@ struct SetupPicker: View {
     @Binding var mode: String
     @Binding var provider: String
     var body: some View {
-        Picker(L("How should MDView set up your research?"),selection:$mode) {
+        Picker(L("How should mdview set up your research?"),selection:$mode) {
             Text(L("Standard research template")).tag("standard")
                 .help(L("Keep a shared guide, handoffs, project goals, status, data and reports in one workspace."))
             if model.structure != model.builtin { Text(L("My saved structure")).tag("saved") }

@@ -9,7 +9,7 @@ extension Viewer {
     }
 
     @objc func testNotification(_ sender: Any?) {
-        Task { await present(ChatAlert(title:"MDView",body:L("Notifications are working."),chat:""),space:current) }
+        Task { await present(ChatAlert(title:"mdview",body:L("Notifications are working."),chat:""),space:current) }
     }
 
     func present(_ alert: ChatAlert, space: Workspace?) async {
@@ -18,7 +18,7 @@ extension Viewer {
         if alert.chat.isEmpty { _ = try? await center.requestAuthorization(options:[.alert,.sound]) }
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized else {
-            if alert.chat.isEmpty { model.report(Failure("Allow notifications for MDView in System Settings.")) }
+            if alert.chat.isEmpty { model.report(Failure("Allow notifications for mdview in System Settings.")) }
             else { NSApp.requestUserAttention(.informationalRequest) }
             return
         }

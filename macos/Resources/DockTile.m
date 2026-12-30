@@ -2,10 +2,10 @@
 
 // The Dock hosts this plug-in when a pinned app is closed. It has no dependency
 // on the main app, the document server or any user-specific configuration.
-@interface MDViewPublicDockTile : NSObject <NSDockTilePlugIn>
+@interface WorkspaceDockTile : NSObject <NSDockTilePlugIn>
 @end
 
-@implementation MDViewPublicDockTile
+@implementation WorkspaceDockTile
 - (void)setDockTile:(NSDockTile *)tile {
     if (!tile) return;
     NSBundle *bundle = [NSBundle bundleForClass:self.class];

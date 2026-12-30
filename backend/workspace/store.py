@@ -75,7 +75,7 @@ def data_for(wid):
 def register(path, reconnect=None):
     root = Path(path).expanduser().resolve(strict=True)
     if root == Path("/") or root == support() or support() in root.parents:
-        raise ValueError("Choose a project folder outside MDView application data.")
+        raise ValueError("Choose a project folder outside mdview application data.")
     ident = identity(root)
     with locked(support()):
         entries = workspaces()

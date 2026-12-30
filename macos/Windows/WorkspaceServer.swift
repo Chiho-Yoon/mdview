@@ -56,7 +56,7 @@ final class WorkspaceServer {
                         }
                         if stopping { return }
                     }
-                    guard buffer.count <= 1_048_576 else { throw Failure("Invalid response from MDView.") }
+                    guard buffer.count <= 1_048_576 else { throw Failure("Invalid response from mdview.") }
                 }
                 if !stopping { app?.serverFailed(self, "The document server stopped. Reopen the workspace.") }
             } catch {

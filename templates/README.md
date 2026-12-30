@@ -24,7 +24,7 @@ When names or progress change, ask your assistant to update the table below.
 
 ## Folder structure
 
-`root` is the folder you opened in MDView. The contents of `<name>` appear when you create a project.
+`root` is the folder you opened in mdview. The contents of `<name>` appear when you create a project.
 
 ```text
 root/
@@ -63,7 +63,7 @@ Each assistant has its own conversations and permissions. If you work in paralle
 3. **Report.** Write a dated note with the question, method, evidence, conclusion and limitations. Link each figure to the input and analysis files behind it.
 4. **Share.** Review the changes in **Git**. Commit only the files you intend to share. Check the destination and outgoing commits before choosing Push separately.
 
-{{ignore_note}} Ignore rules do not protect files Git already tracks. Check [.gitignore](.gitignore) before sharing. MDView stores chats and attachments separately in its local app data.
+{{ignore_note}} Ignore rules do not protect files Git already tracks. Check [.gitignore](.gitignore) before sharing. mdview stores chats and attachments separately in its local app data.
 
 ### Hand off to another session
 

@@ -6,8 +6,13 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTWORK = "macos/Resources/MDView.png"
+ARTWORK = "macos/Resources/mdview.png"
 ARTWORK_SHA256 = "802721d715c9051d5d00bd34f480e0fda70d71a4dc8ec2260690ccade587ec9d"
+# Reviewed screenshots made with --smoke-test --render-previews. Never copy into the app.
+DOC_IMAGES = {
+    "docs/images/workspace.png": "edcc214448b9edb343229c466d3df3dda49ba12b51a1dbdc033bd6e3a2662ad9",
+    "docs/images/workspace-ko.png": "452884ba173649f88e392574231d1f5f92c222c4f832984beb5c3465c85470fc",
+}
 RESOURCES = (
     r"frontend/vendor/Blossom(?:Black|White)\.png",
     r"frontend/locale/ko\.json",
@@ -22,6 +27,7 @@ RESOURCES = (
 )
 SOURCE = RESOURCES + (
     re.escape(ARTWORK),
+    *(re.escape(name) for name in DOC_IMAGES),
     r"macos/Resources/DockTile\.m",
     r"macos/(?:App|Windows|Settings|Resources)/[A-Za-z]+\.swift",
     r"scripts/(?:[a-z_]+\.py|vendor\.sha256)",
@@ -47,10 +53,14 @@ def check(path, rules=SOURCE):
         raise ValueError("Review unexpected source file: " + name)
     if name == ARTWORK:
         if path.stat().st_size > 3_000_000 or hashlib.sha256(path.read_bytes()).hexdigest() != ARTWORK_SHA256:
-            raise ValueError("Review replacement artwork and metadata before updating the MDView icon digest.")
+            raise ValueError("Review replacement artwork and metadata before updating the mdview icon digest.")
         return
     if path.stat().st_size > 1_000_000:
         raise ValueError("Unexpectedly large source file: " + name)
+    if name in DOC_IMAGES:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != DOC_IMAGES[name]:
+            raise ValueError("Review the screenshot and its metadata before changing the digest for " + name)
+        return
     if name.startswith(("frontend/vendor/", "licenses/python/")):
         return
     text = path.read_bytes()
@@ -96,6 +106,8 @@ def audit():
                  not any(p in (".build","dist","__pycache__",".DS_Store") for p in path.relative_to(ROOT).parts)]
     for path in paths:
         check(path)
+    if not all(ROOT / name in paths for name in DOC_IMAGES):
+        raise ValueError("Missing documentation screenshot.")
     if not entries.issubset(paths):
         raise ValueError("The bundle includes files outside the public source list.")
     print(f"Checked {len(paths)} source files, including {len(entries)} bundle resources.")

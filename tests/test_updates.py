@@ -22,7 +22,7 @@ class Updates(unittest.TestCase):
         work = TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
-        self.image = self.root / f"MDView-{build.VERSION}-arm64.dmg"
+        self.image = self.root / f"mdview-{build.VERSION}-arm64.dmg"
         self.image.write_bytes(b"test-image")
         self.channel = "https://github.com/example/mdview/releases"
         self.info = dict(CFBundleIdentifier=build.BUNDLE_ID, CFBundleDisplayName=build.NAME,
@@ -70,6 +70,8 @@ class Updates(unittest.TestCase):
                     ns = "{" + appcast.NS + "}"
                     self.assertEqual(rss.findtext("channel/" + ns + "bundleIdentifier"), build.BUNDLE_ID)
                     item = rss.find("channel/item")
+                    self.assertEqual(rss.findtext("channel/title"), "mdview")
+                    self.assertEqual(item.findtext("title"), "mdview " + build.VERSION)
                     self.assertEqual(item.findtext(ns + "version"), build.BUILD_NUMBER)
                     enc = item.find("enclosure")
                     prefix = f"{channel}/download/v{build.VERSION}/" if channel else ""
@@ -85,7 +87,7 @@ class Updates(unittest.TestCase):
     def test_local_check_is_private_and_exits_with_parent(self):
         (self.root/"appcast.xml").write_bytes(b"test-feed")
         (self.root/"private.txt").write_bytes(b"private")
-        (self.root/"MDView-1.2.3-arm64.dmg").symlink_to("private.txt")
+        (self.root/"mdview-1.2.3-arm64.dmg").symlink_to("private.txt")
         with subprocess.Popen([sys.executable, "-I", "-B", ROOT/"backend/server/updates.py", self.root],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             try:
@@ -107,7 +109,7 @@ class Updates(unittest.TestCase):
                 self.assertEqual(request(prefix+self.image.name, "HEAD"), (200, b""))
                 self.assertEqual(request(prefix+self.image.name), (200, self.image.read_bytes()))
                 for path in ("/appcast.xml", prefix+"private.txt", prefix+"../appcast.xml",
-                             prefix+"MDView-1.2.3-arm64.dmg", prefix+"%2Fappcast.xml"):
+                             prefix+"mdview-1.2.3-arm64.dmg", prefix+"%2Fappcast.xml"):
                     self.assertEqual(request(path)[0], 404)
                 for headers in ({"Host":"example.org"}, {"Origin":"https://example.org"}):
                     self.assertEqual(request(url.path, headers=headers)[0], 404)

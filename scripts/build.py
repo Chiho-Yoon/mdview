@@ -26,8 +26,8 @@ ARCHIVES = {
     "arm64": ("aarch64", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
     "x86_64": ("x86_64", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995")
 }
-VERSION = "0.7.1"
-BUILD_NUMBER = "71"
+VERSION = "0.8.0"
+BUILD_NUMBER = "80"
 SPARKLE = "2.11.1"
 SPARKLE_DIGEST = "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
 WHEELS = (
@@ -38,9 +38,9 @@ WHEELS = (
     ("ef/5f/27dfff0e5ae012b4ddcf9db0357f64d51213b881dcef7d9acdedbf5ba42b/mac_alias-2.2.4-py3-none-any.whl",
      "c20f95f75d7f966dd8ea2f84c317d4ff4abee0db9cc8a13b454891c15aa04226"),
 )
-NAME = "MDView Public"
+NAME = "mdview"
 BUNDLE_ID = "org.mdview.workspace"
-DOCK_PLUGIN = "MDView.docktileplugin"
+DOCK_PLUGIN = "mdview.docktileplugin"
 
 # The Claude preview asset stays outside source and release builds.
 PREVIEW_MARKS = {
@@ -141,18 +141,18 @@ def app_icon(tmp, files):
     source = ROOT / audit.ARTWORK
     audit.check(source)
     # Keep the unmasked artwork separate from the system's Finder icon.
-    artwork = files / "MDView.png"
+    artwork = files / "mdview.png"
     shutil.copyfile(source, artwork)
-    icon = tmp / "MDView.iconset"
+    icon = tmp / "mdview.iconset"
     icon.mkdir()
     run("xcrun", "swift", "-module-cache-path", BUILD / "ClangCache",
         ROOT / "macos/Resources/Icon.swift", artwork, icon, files / "RunningIcon.png")
-    run("iconutil", "-c", "icns", icon, "-o", files / "MDView.icns")
+    run("iconutil", "-c", "icns", icon, "-o", files / "mdview.icns")
 
 
 def dock_plugin(contents, arch, identity):
     plugin = contents / "PlugIns" / DOCK_PLUGIN
-    name = "MDViewPublicDockTile"
+    name = "WorkspaceDockTile"
     binary = plugin / "Contents/MacOS" / name
     binary.parent.mkdir(parents=True)
     resources = plugin / "Contents/Resources"
@@ -240,7 +240,7 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     app = tmp / (NAME+".app")
     contents = app / "Contents"
     files = contents / "Resources"
-    binary = contents / "MacOS" / "MDView"
+    binary = contents / "MacOS" / NAME
     binary.parent.mkdir(parents=True)
     files.mkdir()
     os.environ["CLANG_MODULE_CACHE_PATH"] = str(BUILD / "ClangCache")
@@ -255,7 +255,8 @@ def bundle(tmp, arch, identity, *, include_preview_marks=False):
     app_icon(tmp, files)
     dock_plugin(contents, arch, identity)
     notification_sound(files/"Bubble.wav")
-    info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable="MDView",CFBundleIconFile="MDView.icns",
+    info = dict(CFBundleName=NAME,CFBundleDisplayName=NAME,CFBundleExecutable=NAME,CFBundleIconFile="mdview.icns",
+                NSHumanReadableCopyright="© 2026 Chiho Yoon and mdview contributors",
                 CFBundleIdentifier=BUNDLE_ID,CFBundlePackageType="APPL",CFBundleVersion=BUILD_NUMBER,
                 NSDockTilePlugIn=DOCK_PLUGIN,
                 CFBundleShortVersionString=VERSION,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True,
@@ -318,7 +319,7 @@ def main():
         app.rename(target)
         print(target,flush=True)
         if args.dmg:
-            image = dest / f"MDView-{VERSION}-{args.arch}.dmg"
+            image = dest / f"{NAME}-{VERSION}-{args.arch}.dmg"
             disk_image(tmp,target,tmp/image.name)
             if identity != "-":
                 run("codesign","--force","--timestamp","--sign",identity,tmp/image.name)
