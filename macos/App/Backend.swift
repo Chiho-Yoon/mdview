@@ -184,12 +184,13 @@ final class Model: ObservableObject {
         }
     }
 
-    func setTrust(_ item: Workspace, enabled: Bool) async throws -> Bool {
+    func setTrust(_ item: Workspace, enabled: Bool,
+                  startChat: (view:WKWebView, provider:String)? = nil) async throws -> Bool {
         if enabled && !confirm(L("Trust {0}?",item.title), L("AI assistants and Git can run commands using this folder’s instructions and configuration. Trust it only if you know its source.")+"\n\n"+item.root, "Trust Folder") { return false }
         if !enabled && !confirm("Stop trusting this workspace?", "New requests will be blocked. Already running commands may continue. End active processes in Chat first.", "Remove Trust") { return false }
         _ = try await Backend.call("trust", ["id":item.id,"enabled":enabled])
         try await refresh()
-        app?.refreshConnections()
+        app?.refreshConnections(in:item.id, startChat:startChat)
         return true
     }
 

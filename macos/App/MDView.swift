@@ -140,21 +140,29 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         if !quitting { fail(message) }
     }
 
-    func refreshConnections() {
+    func refreshConnections(in workspaceID:String? = nil, startChat:(view:WKWebView, provider:String)? = nil) {
         if !testing && (model.providerEnabled("codex") || model.providerEnabled("claude")) {
             requestNotifications()
         }
         // Never reload a document editor or an active conversation when settings change.
         for window in windows {
-            (window.contentView as? WKWebView)?.evaluateJavaScript("""
-                (() => {
-                  window.mdviewRefreshUsage?.();
-                  const f=document.getElementById('chat-frame');
-                  const input=f?.contentDocument?.getElementById('chat-input');
-                  if (f?.contentWindow.location.pathname === '/__mdview/chats' || (input?.disabled && !input.value))
-                    f.contentWindow.location.reload();
-                })();
-                """)
+            if let workspaceID, contexts[window]?.space.id != workspaceID { continue }
+            guard let view = window.contentView as? WKWebView else { continue }
+            let provider = startChat?.view === view ? startChat?.provider : nil
+            view.callAsyncJavaScript("""
+                window.mdviewRefreshUsage?.();
+                const f = document.getElementById('chat-frame');
+                const page = f?.contentDocument;
+                if (!page) return;
+                const input = page.getElementById('chat-input');
+                if (page.location.pathname === '/__mdview/chats') {
+                    // Continue only the original + action, in the window that requested trust.
+                    if (provider && page.querySelector('.newchat[href="mdview://trust/' + provider + '"]')) {
+                        const dir = new URLSearchParams(page.location.search).get('dir') || '';
+                        page.location.replace('/__mdview/chat?' + new URLSearchParams({new:provider, dir}));
+                    } else page.location.reload();
+                } else if (input?.disabled && !input.value) page.location.reload();
+                """,arguments:["provider":provider ?? ""],in:nil,in:.page,completionHandler:nil)
         }
     }
 
@@ -432,16 +440,26 @@ final class Viewer: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
             }
             return decisionHandler(.allow)
         }
-        if action.navigationType == .linkActivated {
-            if url.absoluteString == "mdview://assistants" { showSettings(section:"AI Assistants") }
-            else if url.absoluteString == "mdview://research" { showResearch(model.latest(server.space)) }
-            else if url.absoluteString == "mdview://trust" {
-                model.run { _ = try await self.model.setTrust(server.space,enabled:true) }
-            }
-            else if url.absoluteString == "mdview://document" { createDocument(server.space,view:webView) }
-            else if ["https","http","mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
-        }
         decisionHandler(.cancel)
+        guard action.navigationType == .linkActivated else { return }
+        if ["https","http","mailto"].contains(url.scheme ?? "") {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        let origin = action.sourceFrame.securityOrigin
+        guard action.targetFrame?.isMainFrame == true, origin.protocol == "http",
+              origin.host == "127.0.0.1", origin.port == server.origin?.port else { return }
+        switch url.absoluteString {
+        case "mdview://assistants": showSettings(section:"AI Assistants")
+        case "mdview://research": showResearch(model.latest(server.space))
+        case "mdview://document": createDocument(server.space,view:webView)
+        case "mdview://trust", "mdview://trust/codex", "mdview://trust/claude":
+            let chat = url.path.isEmpty ? nil : (view:webView, provider:url.lastPathComponent)
+            model.run {
+                _ = try await self.model.setTrust(server.space,enabled:true,startChat:chat)
+            }
+        default: break
+        }
     }
 
     private func interviewSession(_ window:NSWindow?) -> InterviewSession? {

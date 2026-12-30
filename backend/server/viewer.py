@@ -838,11 +838,11 @@ class Handler(BaseHTTPRequestHandler):
     def chat_href(self, rel, **fields):
         return CHAT_PATH + "?" + urllib.parse.urlencode(dict(fields, dir=rel))
 
-    def project_invitation(self, research):
-        if not store.workspace(os.environ["MDVIEW_WORKSPACE"])["trusted"]:
-            note = tr("Use + to review folder trust before starting a chat. You can also keep working offline.")
-        elif not any(store.connected(name) for name in ("codex", "claude")):
+    def project_invitation(self, research, enabled, trusted):
+        if not enabled:
             note = tr("The + button opens assistant setup. You can also keep working offline.")
+        elif not trusted:
+            note = tr("Use + to review folder trust before starting a chat. You can also keep working offline.")
         elif research:
             note = tr("Try the example in the README. Review the requested changes before granting write access.")
         else:
@@ -862,14 +862,23 @@ class Handler(BaseHTTPRequestHandler):
         if trash:
             head += f'<a href="{html.escape(link)}">‹ Chat List</a>'
         else:
+            prefs = store.settings()
+            enabled = {p for p in ("codex", "claude") if prefs.get(p + "Enabled")}
+            trusted = store.workspace(os.environ["MDVIEW_WORKSPACE"])["trusted"]
             for name in ("Codex", "Claude"):
-                if not store.connected(name.lower()):
-                    link_to = "trust" if store.settings().get(name.lower()+"Enabled") else "assistants"
-                    href, label = f"mdview://{link_to}", f"Set up {name}"
+                provider = name.lower()
+                if provider not in enabled:
+                    href, label = "mdview://assistants", tr("Set up {0}", name)
+                elif not trusted:
+                    href, label = f"mdview://trust/{provider}", tr("Review folder trust to chat with {0}", name)
                 else:
-                    href, label = html.escape(self.chat_href(rel, new=name.lower())), f"New {name} chat"
-                head += (f'<a class="newchat" href="{href}" title="{label}" aria-label="{label}">'
-                         f'＋<span class="provider {name.lower()}" aria-hidden="true"></span></a>')
+                    href, label = self.chat_href(rel, new=provider), tr("New {0} chat", name)
+                # Native actions must target the top-level navigation delegate. WebKit
+                # blocks custom schemes inside frames under frame-src 'self'.
+                target = ' target="_top"' if href.startswith("mdview:") else ""
+                label = html.escape(label)
+                head += (f'<a class="newchat" href="{html.escape(href)}"{target} title="{label}" aria-label="{label}">'
+                         f'＋<span class="provider {provider}" aria-hidden="true"></span></a>')
         if answer and answer.get("ok"):
             names = ("All", "Codex", "Claude")
             filters = "".join(f'<button data-filter="{name}">{name}</button>' for name in names)
@@ -882,7 +891,7 @@ class Handler(BaseHTTPRequestHandler):
         show_guide = not trash and not rel and welcome in ("research", "empty")
         if show_guide:
             readme = any((Path(full) / f).is_file() for f in ("README.md", "readme.md"))
-            head += self.project_invitation(welcome == "research" and readme)
+            head += self.project_invitation(welcome == "research" and readme, enabled, trusted)
         if not answer or not answer.get("ok"):
             body = "<p>" + tr("Could not load local chats. Reopen the workspace or check its location in Settings.") + "</p>"
         else:
@@ -927,13 +936,13 @@ class Handler(BaseHTTPRequestHandler):
             if show_guide and not rows:
                 empty = ""
             elif not rows and not trash:
-                if any(store.connected(name) for name in ("claude","codex")):
+                if trusted and enabled:
                     empty = "Choose an assistant above to start a conversation in this folder."
-                elif any(store.settings().get(name+"Enabled") for name in ("claude","codex")):
-                    empty = '<a href="mdview://trust">Trust this folder</a> to start a conversation here.'
+                elif enabled:
+                    empty = '<a target="_top" href="mdview://trust">Trust this folder</a> to start a conversation here.'
                 else:
                     empty = ('<strong>Chat beside your documents</strong><br>'
-                             '<a href="mdview://assistants">Set up an AI assistant</a> when you’re ready. '
+                             '<a target="_top" href="mdview://assistants">Set up an AI assistant</a> when you’re ready. '
                              'You can read and edit files without an account.')
             body = ('<div id="chat-feedback" class="chat-feedback" role="status"></div>'
                     '<div class="chatlist">' + "".join(rows) + f'</div><p id="chat-empty" hidden>{empty}</p>')
@@ -1506,9 +1515,9 @@ class Handler(BaseHTTPRequestHandler):
         readme = next((n for n in ("README.md", "STATUS.md", "README.ko.md") if self.resolve(url_of(os.path.join(rel,n))) and os.path.isfile(os.path.join(full,n))), None)
         items = self.listing(full)
         content, script = ('<article><p>Choose a file on the left or '
-                           '<a href="mdview://document">create a new document</a>.</p></article>'), ""
+                           '<a target="_top" href="mdview://document">create a new document</a>.</p></article>'), ""
         if language.current() == "ko":
-            content = '<article><p>왼쪽에서 파일을 선택하거나 <a href="mdview://document">새 문서를 만드세요</a>.</p></article>'
+            content = '<article><p>왼쪽에서 파일을 선택하거나 <a target="_top" href="mdview://document">새 문서를 만드세요</a>.</p></article>'
         crumbs = self.crumbs(rel)
         if readme and os.path.getsize(os.path.join(full, readme)) <= MAX_TEXT:
             content, script = self.markdown_parts(os.path.join(full, readme))
@@ -1518,11 +1527,11 @@ class Handler(BaseHTTPRequestHandler):
                 '<article class="workspace-intro">'
                 f'<h2>{tr("Start with one note")}</h2>'
                 f'<p>{tr("Write down your goal, a decision and the next step. You can read and edit this note offline.")}</p>'
-                f'<a class="start-note" href="mdview://document">{tr("Create a document")}</a>'
+                f'<a class="start-note" target="_top" href="mdview://document">{tr("Create a document")}</a>'
                 f'<h3>{tr("When you start a new chat")}</h3>'
                 f'<p>{tr("Tell the assistant which note to read. For example, if you named it Notes.md, try asking this.")}</p>'
                 f'<blockquote>{tr("Read Notes.md and suggest the next step. Ask me if anything is unclear.")}</blockquote>'
-                f'<p><a href="mdview://research">{tr("Explore research templates")}</a></p></article>')
+                f'<p><a target="_top" href="mdview://research">{tr("Explore research templates")}</a></p></article>')
         crumbs = self.chat_button(rel, url_of(rel) + ("/" if rel else "")) + crumbs
         self.send_page(rel or tr("root"), self.nav(full,items=items), crumbs, content, script)
 

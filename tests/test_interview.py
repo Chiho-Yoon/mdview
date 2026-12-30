@@ -106,6 +106,32 @@ class InterviewTests(Isolated):
             self.assertIn(b'class="provider codex"', page)
             self.assertNotIn("＋ Codex</a>".encode(), page)
 
+    def test_chat_actions_reach_the_native_delegate_before_trust(self):
+        self.connect()
+        store.trust(self.wid, False)
+        server = self.service()
+        for code in ("en", "ko"):
+            self.call("configure", values={"language":code})
+            for suffix in ("", "?welcome=research", "?welcome=empty"):
+                status, page = server.request("/__mdview/chats"+suffix)
+                self.assertEqual(status, 200)
+                for provider in ("codex", "claude"):
+                    self.assertIn(f'href="mdview://trust/{provider}" target="_top"'.encode(), page)
+                if not suffix:
+                    self.assertIn(b'target="_top" href="mdview://trust"', page)
+            self.assertFalse(store.workspace(self.wid)["trusted"])
+        for route in ("document", "research"):
+            self.assertIn(f'target="_top" href="mdview://{route}"'.encode(), server.request("/")[1])
+        store.configure(claudeEnabled=False)
+        page = server.request("/__mdview/chats?welcome=empty")[1]
+        self.assertIn(b'href="mdview://assistants" target="_top"', page)
+        self.assertIn(b'href="mdview://trust/codex" target="_top"', page)
+        store.trust(self.wid, True)
+        page = server.request("/__mdview/chats?welcome=empty")[1]
+        self.assertIn(b'href="/__mdview/chat?new=codex&amp;dir=" title=', page)
+        self.assertNotIn(b"mdview://trust", page)
+        self.assertFalse((self.data/"runs").exists())
+
     def test_both_providers_receive_selected_model_and_plan(self):
         self.connect()
         server = self.service()

@@ -263,6 +263,20 @@ extension Viewer {
             try await check(home,"previewDoc.querySelector('#mdv-find span')?.textContent==='1 / 2' && previewChat.querySelector('#mdv-find span')?.textContent==='1 / 3'")
             try await snapshot(home,"find-ko")
         }
+        // A custom URL in a child frame can be blocked by frame-src before AppKit sees it.
+        // Exercise both icons while disconnected, not just the ordinary in-frame chat URL.
+        open(first,chat:"/__mdview/chats?welcome=research")
+        guard let guided = smokeWindows.last else { throw Failure("Missing chat list.") }
+        try await check(guided,"!!\(chat)?.querySelector('.project-invite') && \(chat)?.querySelectorAll('.newchat').length === 2")
+        for provider in ["codex","claude"] {
+            _ = try await guided.evaluateJavaScript("\(chat).querySelector('.newchat .\(provider)').click()")
+            for _ in 0..<60 where panels["settings"] == nil { try await Task.sleep(for:.milliseconds(50)) }
+            guard let settings = panels["settings"] else { throw Failure("The \(provider) + did not open Settings.") }
+            settings.close()
+            try await check(guided,"!!\(chat)?.querySelector('.project-invite')")
+        }
+        guard !model.latest(first).trusted else { throw Failure("Opening settings changed folder trust.") }
+        print("PASS: both disconnected + links reach native Settings without granting trust")
         try await checkInterview(personal,check:check)
         try await model.chooseLanguage("en")
 
