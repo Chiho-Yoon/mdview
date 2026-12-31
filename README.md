@@ -2,6 +2,7 @@
 
 # mdview
 
+
 mdview is **a Markdown workspace for Mac that makes context engineering easier for researchers**. Read and edit your notes while chatting with Codex or Claude Code in the same window. Keep your goals, the reasons behind your decisions and your next steps in Markdown so you can resume your research in a new chat without explaining it all again.
 
 [한국어](README.ko.md) · [Install](#install) · [User guide](docs/GUIDE.md) · [Privacy and storage](docs/PRIVACY.md)
